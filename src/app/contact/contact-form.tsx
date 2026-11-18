@@ -1,7 +1,7 @@
 
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import type { FormEvent } from "react";
 
 import { SiteQa } from "@/components/site-qa";
@@ -20,6 +20,8 @@ export default function ContactForm() {
     const [message, setMessage] = useState("");
     const [website, setWebsite] = useState("");
     const [csrfToken, setCsrfToken] = useState("");
+    const submitting = useRef(false);
+    const submissionId = useRef<string | null>(null);
 
     const [errors, setErrors] = useState<FieldErrors>({});
     const [sent, setSent] = useState(false);
@@ -32,8 +34,8 @@ export default function ContactForm() {
             try {
                 const token = await getContactCsrfToken();
                 setCsrfToken(token);
-            } catch (error) {
-                console.error("Failed to fetch CSRF token:", error);
+            } catch {
+                setFailed("The form could not be initialized. Please refresh the page or use the email link.");
             }
         }
         fetchCsrfToken();
@@ -42,33 +44,40 @@ export default function ContactForm() {
     function validate() {
         const nextErrors: FieldErrors = {};
 
-        if (!name.trim()) {
+        if (!name.trim() || name.trim().length > 120) {
             nextErrors.name = "Please add your name.";
         }
 
-        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) || email.trim().length > 254) {
             nextErrors.email = "Please add a valid email address.";
         }
 
-        if (message.trim().length < 20) {
+        if (message.trim().length < 20 || message.trim().length > 10000) {
             nextErrors.message =
                 "A little more detail helps. Please use at least 20 characters.";
         }
 
         setErrors(nextErrors);
 
-        return Object.keys(nextErrors).length === 0;
+        return nextErrors.name ? "name" : nextErrors.email ? "email" : nextErrors.message ? "message" : null;
     }
 
     async function onSubmit(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
 
-        if (sent || busy) return;
+        if (sent || submitting.current) return;
 
         setFailed(null);
 
-        if (!validate()) return;
+        const invalidField = validate();
+        if (invalidField) {
+            event.currentTarget.querySelector<HTMLElement>(`[name="${invalidField}"]`)?.focus();
+            setFailed("Please correct the highlighted fields.");
+            return;
+        }
 
+        submitting.current = true;
+        submissionId.current ??= crypto.randomUUID();
         setBusy(true);
 
         try {
@@ -78,6 +87,7 @@ export default function ContactForm() {
                 message: message.trim(),
                 website,
                 csrfToken,
+                submissionId: submissionId.current,
             });
 
             if (!result.ok) {
@@ -91,19 +101,16 @@ export default function ContactForm() {
 
             setEmailSent(result.emailSent);
             setSent(true);
-        } catch (error) {
-            setFailed(
-                error instanceof Error
-                    ? error.message
-                    : "Your message could not be sent. Please try again.",
-            );
+        } catch {
+            setFailed("Your message could not be sent. Please try again, or use the email link.");
         } finally {
+            submitting.current = false;
             setBusy(false);
         }
     }
 
     const field =
-        "w-full edge bg-background px-3 py-2.5 font-sans text-sm outline-none focus:border-accent placeholder:text-muted-foreground";
+        "w-full edge bg-background px-3 py-2.5 font-sans text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring placeholder:text-muted-foreground";
 
     return (
         <>
@@ -133,7 +140,7 @@ export default function ContactForm() {
 
                     {sent ? (
                         <div className="edge mt-5 bg-background p-6" role="status">
-                            <p className="label text-accent">Received</p>
+                            <p className="label text-accent-ink">Received</p>
 
                             <h2 className="mt-2 font-display text-2xl font-bold">
                                 Your message is in.
@@ -199,6 +206,7 @@ export default function ContactForm() {
                                 <input
                                     id="name"
                                     name="name"
+                                    maxLength={120}
                                     type="text"
                                     required
                                     autoComplete="name"
@@ -232,6 +240,7 @@ export default function ContactForm() {
                                 <input
                                     id="email"
                                     name="email"
+                                    maxLength={254}
                                     type="email"
                                     required
                                     autoComplete="email"
@@ -268,6 +277,8 @@ export default function ContactForm() {
                                 <textarea
                                     id="message"
                                     name="message"
+                                    minLength={20}
+                                    maxLength={10000}
                                     rows={6}
                                     required
                                     value={message}
@@ -296,7 +307,7 @@ export default function ContactForm() {
 
                             <button
                                 type="submit"
-                                disabled={busy}
+                                disabled={busy || !csrfToken}
                                 className="press edge bg-accent px-5 py-3 font-mono text-xs uppercase tracking-[0.14em] text-accent-foreground disabled:cursor-not-allowed disabled:opacity-60"
                             >
                                 {busy ? "Sending..." : "Send message"}
@@ -307,7 +318,7 @@ export default function ContactForm() {
                                 className="min-h-5 font-mono text-xs text-muted-foreground"
                             >
                                 {failed ??
-                                    "Your enquiry will be saved securely and a notification sent."}
+                                    "Your enquiry will be saved securely. You can also contact me by email."}
                             </p>
                         </form>
                     )}
@@ -321,7 +332,7 @@ export default function ContactForm() {
                             <p className="label">Email</p>
                             <a
                                 href={`mailto:${profile.email}`}
-                                className="break-all font-mono text-sm hover:text-accent"
+                                className="break-all font-mono text-sm hover:text-accent-ink"
                             >
                                 {profile.email}
                             </a>
@@ -333,7 +344,7 @@ export default function ContactForm() {
                                 href={profile.linkedin}
                                 target="_blank"
                                 rel="noreferrer"
-                                className="break-all font-mono text-sm hover:text-accent"
+                                className="break-all font-mono text-sm hover:text-accent-ink"
                             >
                                 maina-wachira
                             </a>
@@ -345,7 +356,7 @@ export default function ContactForm() {
                                 href={profile.github}
                                 target="_blank"
                                 rel="noreferrer"
-                                className="break-all font-mono text-sm hover:text-accent"
+                                className="break-all font-mono text-sm hover:text-accent-ink"
                             >
                                 mcwachira
                             </a>

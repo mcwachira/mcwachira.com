@@ -4,10 +4,10 @@ import type { Metadata } from "next";
 import { Page } from "@/components/page-layout";
 import ContactForm from "./contact-form";
 
-const title = "Contact — Charles Wachira, Senior Software Engineer";
+const title = "Contact";
 
 const description =
-    "Get in touch about software systems, business applications, integrations, automation and technical delivery.";
+    "Contact Charles Wachira about full-stack software development, Zoho CRM architecture, integrations and business automation.";
 
 export const metadata: Metadata = {
     title,
@@ -19,9 +19,12 @@ export const metadata: Metadata = {
         title,
         description,
         type: "website",
+        url: "https://mcwachira.com/contact",
     },
     twitter: {
         card: "summary_large_image",
+        title: "Contact Charles Wachira",
+        description,
     },
 };
 

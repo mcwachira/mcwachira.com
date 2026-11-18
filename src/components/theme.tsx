@@ -2,6 +2,11 @@
 "use client";
 
 import { useTheme } from "next-themes";
+import { useSyncExternalStore } from "react";
+
+const subscribe = () => () => {};
+const clientSnapshot = () => true;
+const serverSnapshot = () => false;
 
 const OPTIONS = [
     { value: "light", label: "Light theme", glyph: "\u25d0" },
@@ -17,22 +22,22 @@ export function ThemeToggle({
                                 className = "",
                             }: ThemeToggleProps) {
     const { theme, setTheme } = useTheme();
+    const mounted = useSyncExternalStore(subscribe, clientSnapshot, serverSnapshot);
 
     return (
         <div
-            role="radiogroup"
+            role="group"
             aria-label="Colour theme"
             className={`inline-flex edge divide-x divide-border ${className}`}
         >
             {OPTIONS.map((option) => {
-                const selected = theme === option.value;
+                const selected = mounted && theme === option.value;
 
                 return (
                     <button
                         key={option.value}
                         type="button"
-                        role="radio"
-                        aria-checked={selected}
+                        aria-pressed={selected}
                         aria-label={option.label}
                         title={option.label}
                         onClick={() => setTheme(option.value)}

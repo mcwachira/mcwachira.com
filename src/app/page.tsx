@@ -19,10 +19,10 @@ import {
 } from "@/data/site";
 
 const defaultTitle =
-    "Charles Wachira — Senior Software Engineer & Technical Lead";
+    "Charles Wachira | Software Engineer & Automation Specialist";
 
 const defaultDescription =
-    "Senior software engineer and technical lead in Nairobi. Full-stack systems, CRM architecture, business automation and API integrations for real businesses.";
+    "Software engineer, full-stack developer and automation specialist with 7+ years building applications, backend systems, CRM architecture and integrations.";
 
 /**
  * Load homepage data on the server.
@@ -53,7 +53,7 @@ export async function generateMetadata(): Promise<Metadata> {
   const ogDescription = settings?.ogDescription || description;
 
   return {
-    title,
+    title: { absolute: title },
     description,
 
     alternates: {
@@ -94,7 +94,7 @@ export default async function Home() {
     "@context": "https://schema.org",
     "@type": "Person",
     name: profile.name,
-    jobTitle: "Senior Software Engineer, Technical Lead",
+    jobTitle: "Software Engineer, Full-Stack Developer, Automation Specialist and Zoho CRM Technical Lead",
     email: `mailto:${profile.email}`,
     url: "https://mcwachira.com",
     address: {
@@ -111,14 +111,6 @@ export default async function Home() {
     "@type": "WebSite",
     name: "Charles Wachira",
     url: "https://mcwachira.com",
-    potentialAction: {
-      "@type": "SearchAction",
-      target: {
-        "@type": "EntryPoint",
-        urlTemplate: "https://mcwachira.com/writing?q={search_term_string}",
-      },
-      "query-input": "required name=search_term_string",
-    },
   };
 
   return (
@@ -147,15 +139,15 @@ export default async function Home() {
               <div className="relative col-span-2 min-w-0 md:col-span-6 lg:col-span-8 rise">
                 <p className="label">01 / Profile — Based in Nairobi</p>
 
-                <h1 className="fluid-display mt-5 max-w-[16ch] text-balance font-bold leading-[0.94] tracking-[-0.055em] sm:max-w-[18ch] sm:leading-[0.96] lg:max-w-none lg:leading-[0.98]">
-                  <span className="block">Senior software</span>
-                  <span className="block">engineer building</span>
+                <h1 className="fluid-display mt-5 min-w-0 max-w-[16ch] text-balance font-bold leading-[0.94] tracking-[-0.055em] sm:max-w-[18ch] sm:leading-[0.96] lg:max-w-none lg:leading-[0.98]">
+                  <span className="block">Software engineer</span>
+                  <span className="block">building applications,</span>
                   <span className="block">
-                  <span className="inline box-decoration-clone bg-accent px-[0.14em] py-[0.04em] text-accent-foreground">
-                    scalable systems
+                    <span className="inline-block bg-accent px-[0.1em] py-[0.01em] leading-none text-accent-foreground">
+                      integrations
+                    </span>
                   </span>
-                </span>
-                  <span className="block">for real businesses.</span>
+                  <span className="block">and business automation.</span>
                 </h1>
 
                 <p className="mt-7 max-w-xl text-base leading-relaxed text-muted-foreground md:text-lg">
@@ -195,7 +187,7 @@ export default async function Home() {
                   <dl className="divide-y divide-rule">
                     {[
                       ["Location", profile.location],
-                      ["Role", "Senior Software Engineer"],
+                      ["Role", "Software Engineer"],
                       ["Also", "Technical Lead"],
                       ["Experience", `${profile.years} years`],
                     ].map(([key, value]) => (
@@ -322,6 +314,7 @@ export default async function Home() {
             />
 
             <div className="grid12">
+              {featured.length === 0 && <p className="col-span-full text-muted-foreground">Selected case studies are currently unavailable. You can contact me to discuss my work.</p>}
               {featured.map((project) => (
                   <article
                       key={project.slug}
@@ -385,6 +378,7 @@ export default async function Home() {
             />
 
             <ul className="border-t border-border">
+              {!publishedEngineering.some(project => project.featured) && <li className="py-5 text-muted-foreground">Explore my GitHub profile for current engineering work.</li>}
               {publishedEngineering
                   .filter((project) => project.featured)
                   .sort((a, b) => a.featuredOrder - b.featuredOrder)
@@ -566,7 +560,7 @@ export default async function Home() {
                               key={achievement}
                               className="text-sm leading-snug text-muted-foreground"
                           >
-                      <span className="mr-2 text-accent">
+                      <span className="mr-2 text-accent-ink">
                         &#9633;
                       </span>
                             {achievement}
@@ -592,6 +586,7 @@ export default async function Home() {
             />
 
             <ul className="divide-y divide-rule border-y border-rule">
+              {posts.length === 0 && <li className="py-5 text-muted-foreground">Technical notes will appear here as they are published.</li>}
               {posts.slice(0, 3).map((post, index) => (
                   <li
                       key={post.slug}

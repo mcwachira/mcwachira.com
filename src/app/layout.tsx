@@ -29,18 +29,18 @@ const jetbrainsMono = JetBrains_Mono({
 export const metadata: Metadata = {
   metadataBase: new URL("https://mcwachira.com"),
   title: {
-    default: "Charles Wachira — Senior Software Engineer & Technical Lead",
+    default: "Charles Wachira | Software Engineer & Automation Specialist",
     template: "%s | Charles Wachira",
   },
   description:
-    "Senior software engineer and technical lead in Nairobi. Full-stack systems, CRM architecture, business automation and API integrations for real businesses.",
+    "Software engineer, full-stack developer and automation specialist with 7+ years building applications, backend systems, CRM architecture and integrations.",
   alternates: {
     canonical: "https://mcwachira.com/",
   },
   openGraph: {
-    title: "Charles Wachira — Senior Software Engineer & Technical Lead",
+    title: "Charles Wachira | Software Engineer & Automation Specialist",
     description:
-      "Senior software engineer and technical lead in Nairobi. Full-stack systems, CRM architecture, business automation and API integrations for real businesses.",
+      "Software engineer, full-stack developer and automation specialist with 7+ years building applications, backend systems, CRM architecture and integrations.",
     type: "profile",
     url: "https://mcwachira.com/",
     siteName: "Charles Wachira",
@@ -48,9 +48,9 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: "summary_large_image",
-    title: "Charles Wachira — Senior Software Engineer & Technical Lead",
+    title: "Charles Wachira | Software Engineer & Automation Specialist",
     description:
-      "Senior software engineer and technical lead in Nairobi. Full-stack systems, CRM architecture, business automation and API integrations for real businesses.",
+      "Software engineer, full-stack developer and automation specialist with 7+ years building applications, backend systems, CRM architecture and integrations.",
   },
   robots: {
     index: true,
@@ -64,7 +64,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-      <html lang="en" suppressHydrationWarning>
+      <html lang="en" data-scroll-behavior="smooth" suppressHydrationWarning>
       <body
           className={`${archivo.variable} ${spaceGrotesk.variable} ${jetbrainsMono.variable}`}
       >

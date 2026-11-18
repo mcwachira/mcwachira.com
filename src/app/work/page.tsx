@@ -6,14 +6,14 @@ import { toBuild, toCaseStudy } from "@/lib/content";
 import ProjectsBrowser from "./projects-browser";
 
 export const metadata: Metadata = {
-    title: "Work — Charles Wachira",
+    title: "Work",
     description:
         "Professional case studies in CRM architecture and business systems, plus engineering work built in public on GitHub.",
     alternates: {
         canonical: "https://mcwachira.com/work",
     },
     openGraph: {
-        title: "Work — Charles Wachira",
+        title: "Software Engineering and Automation Work",
         description:
             "Professional case studies in CRM architecture and business systems, plus engineering work built in public on GitHub.",
         type: "website",
@@ -21,6 +21,8 @@ export const metadata: Metadata = {
     },
     twitter: {
         card: "summary_large_image",
+        title: "Software Engineering and Automation Work",
+        description: "Professional case studies in CRM architecture and business systems, plus engineering work built in public on GitHub.",
     },
 };
 

@@ -36,6 +36,7 @@ export function HeroScene({ className }: { className?: string }) {
                 if (disposed || !host.current) return;
 
                 const element = host.current;
+                const colorContext = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
 
                 const cssColor = (name: string, fallback: string) => {
                     const probe = document.createElement("span");
@@ -49,7 +50,13 @@ export function HeroScene({ className }: { className?: string }) {
 
                     probe.remove();
 
-                    return value || fallback;
+                    // Browsers return lab()/oklch() for these tokens; Three.js expects RGB.
+                    if (!colorContext) return fallback;
+                    colorContext.clearRect(0, 0, 1, 1);
+                    colorContext.fillStyle = value || fallback;
+                    colorContext.fillRect(0, 0, 1, 1);
+                    const [r, g, b] = colorContext.getImageData(0, 0, 1, 1).data;
+                    return `rgb(${r}, ${g}, ${b})`;
                 };
 
                 let renderer: WebGLRenderer;

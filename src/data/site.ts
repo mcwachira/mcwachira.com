@@ -1,15 +1,15 @@
 export const profile = {
     name: "Charles Wachira",
     short: "CW",
-    title: "Senior Software Engineer",
-    roles: ["Senior Software Engineer", "Technical Lead", "Full-Stack & Systems Development"],
+    title: "Software Engineer & Technical Lead",
+    roles: ["Software Engineer", "Full-Stack Developer", "Automation Specialist", "Zoho CRM Architect & Technical Lead"],
     location: "Nairobi, Kenya",
     email: "mcwachira@outlook.com",
     linkedin: "https://www.linkedin.com/in/maina-wachira",
     github: "https://github.com/mcwachira",
     years: "7+",
     statement:
-        "I design and build software systems that turn complex business workflows into reliable digital products — full-stack applications, CRM architecture, automation and the API integrations that hold them together.",
+        "I build and connect software that teams use to run their work: full-stack applications, backend services, Zoho CRM architecture, workflow automation and integrations between business systems.",
     specialisms: [
         "CRM Architecture",
         "Automation",

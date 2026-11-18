@@ -16,21 +16,23 @@ import {
 } from "@/lib/content.functions";
 
 export const metadata: Metadata = {
-    title: "About — Charles Wachira, Senior Software Engineer",
+    title: "About",
     description:
-        "Seven years of software engineering across full-stack development, CRM architecture, automation and integrations, based in Diani, Kenya.",
+        "I am a software engineer and technical lead with 7+ years building full-stack applications, CRM systems, automations and integrations in Nairobi, Kenya.",
     alternates: {
         canonical: "https://mcwachira.com/about",
     },
     openGraph: {
-        title: "About — Charles Wachira, Senior Software Engineer",
+        title: "About Charles Wachira",
         description:
-            "Seven years of software engineering across full-stack development, CRM architecture, automation and integrations.",
+            "How I work across software engineering, full-stack development, CRM architecture, automation and integrations.",
         type: "profile",
         url: "https://mcwachira.com/about",
     },
     twitter: {
         card: "summary_large_image",
+        title: "About Charles Wachira",
+        description: "How I work across software engineering, full-stack development, CRM architecture, automation and integrations.",
     },
 };
 
@@ -49,21 +51,14 @@ export default async function AboutPage() {
     ]);
 
     // Group the flat Supabase skills records by category.
-    const skillGroups = skillRows.reduce<
-        Record<string, typeof skillRows>
-    >((groups, skill) => {
-        const category = skill.category;
+    const skillGroups = new Map<string, typeof skillRows>();
+    for (const skill of skillRows) {
+        const group = skillGroups.get(skill.category) ?? [];
+        group.push(skill);
+        skillGroups.set(skill.category, group);
+    }
 
-        if (!groups[category]) {
-            groups[category] = [];
-        }
-
-        groups[category].push(skill);
-
-        return groups;
-    }, {});
-
-    const skills = Object.entries(skillGroups).map(
+    const skills = Array.from(skillGroups).map(
         ([group, items]) => ({
             group,
             items,
@@ -223,7 +218,7 @@ export default async function AboutPage() {
                                         key={achievement}
                                         className="text-sm leading-snug text-muted-foreground"
                                     >
-                                        <span className="mr-2 text-accent">
+                                        <span className="mr-2 text-accent-ink">
                                             &#9633;
                                         </span>
                                         {achievement}

@@ -19,6 +19,9 @@ type ProjectEntry =
     | { kind: "case-study"; data: Project }
     | { kind: "engineering"; data: EngineeringProject };
 
+// Resolve unknown slugs before streaming so missing projects retain HTTP 404.
+export const instant = false;
+
 
 export async function generateStaticParams() {
     const rows = await listProjects();
@@ -68,54 +71,13 @@ export async function generateMetadata({
     const entry = await findProject(slug);
 
     if (!entry) {
-        return {
-            title: "Project unavailable — Charles Wachira",
-            robots: {
-                index: false,
-                follow: false,
-            },
-        };
+        notFound();
     }
 
     const project = entry.data;
     const kind = entry.kind === "case-study" ? "Case Study" : "Project";
-    const title = `${project.title} — ${kind} | Charles Wachira`;
+    const title = `${project.title} — ${kind}`;
     const url = `https://mcwachira.com/work/${project.slug}`;
-
-    const structuredData = {
-        "@context": "https://schema.org",
-        "@type": entry.kind === "case-study" ? "CreativeWork" : "SoftwareApplication",
-        name: project.title,
-        description: project.summary,
-        url,
-        author: {
-            "@type": "Person",
-            name: "Charles Wachira",
-            url: "https://mcwachira.com",
-        },
-        publisher: {
-            "@type": "Person",
-            name: "Charles Wachira",
-            url: "https://mcwachira.com",
-        },
-        ...(entry.kind === "case-study"
-            ? {
-                datePublished: (project as Project).year
-                    ? new Date(`${(project as Project).year}-01-01`).toISOString()
-                    : undefined,
-            }
-            : {
-                applicationCategory: project.category,
-                operatingSystem: "Web",
-                offers: (project as EngineeringProject).live
-                    ? {
-                        "@type": "Offer",
-                        url: (project as EngineeringProject).live,
-                        availability: "https://schema.org/InStock",
-                    }
-                    : undefined,
-            }),
-    };
 
     return {
         title,
@@ -134,9 +96,6 @@ export async function generateMetadata({
             title,
             description: project.summary,
         },
-        other: {
-            "script:ld+json": JSON.stringify(structuredData).replace(/</g, "\\u003c"),
-        },
     };
 }
 
@@ -148,11 +107,23 @@ export default async function ProjectDetailPage({ params }: PageProps) {
         notFound();
     }
 
+    const project = entry.data;
+    const url = `https://mcwachira.com/work/${project.slug}`;
+    const structuredData = {
+        "@context": "https://schema.org",
+        "@type": entry.kind === "case-study" ? "CreativeWork" : "SoftwareSourceCode",
+        name: project.title,
+        description: project.summary,
+        url,
+        author: { "@type": "Person", name: "Charles Wachira", url: "https://mcwachira.com" },
+        ...(entry.kind === "engineering" ? { codeRepository: (project as EngineeringProject).github } : {}),
+    };
+
     if (entry.kind === "case-study") {
-        return <CaseStudyPage project={entry.data} />;
+        return <><script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData).replace(/</g, "\\u003c") }} /><CaseStudyPage project={entry.data} /></>;
     }
 
-    return <BuildPage project={entry.data} />;
+    return <><script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData).replace(/</g, "\\u003c") }} /><BuildPage project={entry.data} /></>;
 }
 
 function Chapter({

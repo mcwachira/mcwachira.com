@@ -25,7 +25,7 @@ export async function SiteFooter() {
                     </p>
 
                     <p className="mt-1 text-sm text-muted-foreground">
-                        Senior Software Engineer
+                        Software Engineer & Automation Specialist
                     </p>
 
                     <p className="label mt-3">
@@ -44,7 +44,7 @@ export async function SiteFooter() {
                         <li>
                             <Link
                                 href="/"
-                                className="text-sm hover:text-accent"
+                                className="text-sm hover:text-accent-ink"
                             >
                                 Home
                             </Link>
@@ -54,7 +54,7 @@ export async function SiteFooter() {
                             <li key={item.to}>
                                 <Link
                                     href={item.to}
-                                    className="text-sm hover:text-accent"
+                                    className="text-sm hover:text-accent-ink"
                                 >
                                     {item.label}
                                 </Link>
@@ -73,7 +73,7 @@ export async function SiteFooter() {
                                 href={profile.linkedin}
                                 target="_blank"
                                 rel="noopener noreferrer"
-                                className="text-sm hover:text-accent"
+                                className="text-sm hover:text-accent-ink"
                             >
                                 LinkedIn
                             </a>
@@ -84,7 +84,7 @@ export async function SiteFooter() {
                                 href={profile.github}
                                 target="_blank"
                                 rel="noopener noreferrer"
-                                className="text-sm hover:text-accent"
+                                className="text-sm hover:text-accent-ink"
                             >
                                 GitHub
                             </a>
@@ -93,7 +93,7 @@ export async function SiteFooter() {
                         <li>
                             <a
                                 href={`mailto:${profile.email}`}
-                                className="break-all text-sm hover:text-accent"
+                                className="break-all text-sm hover:text-accent-ink"
                             >
                                 {profile.email}
                             </a>
