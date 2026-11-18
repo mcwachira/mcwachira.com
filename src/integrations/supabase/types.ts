@@ -6,6 +6,8 @@ export type Json =
     | { [key: string]: Json | undefined }
     | Json[]
 
+// Column names were checked against the deployed API during the audit.
+// Optional posts.tags/featured describe the reviewed, unapplied metadata migration.
 export type Database = {
     // Allows to automatically instantiate createClient with right options
     // instead of createClient<Database, { PostgrestVersion: 'XX' }>(URL, KEY)
@@ -24,7 +26,6 @@ export type Database = {
                     message: string
                     name: string
                     project_type: string | null
-                    read: boolean
                     status: string
                     timeline: string | null
                 }
@@ -37,7 +38,6 @@ export type Database = {
                     message: string
                     name: string
                     project_type?: string | null
-                    read?: boolean
                     status?: string
                     timeline?: string | null
                 }
@@ -50,7 +50,6 @@ export type Database = {
                     message?: string
                     name?: string
                     project_type?: string | null
-                    read?: boolean
                     status?: string
                     timeline?: string | null
                 }
@@ -69,7 +68,7 @@ export type Database = {
                     role: string
                     sort_order: number
                     start_label: string | null
-                    updated_at: string
+                    is_published: boolean
                 }
                 Insert: {
                     achievements?: string[]
@@ -83,7 +82,7 @@ export type Database = {
                     role: string
                     sort_order?: number
                     start_label?: string | null
-                    updated_at?: string
+                    is_published?: boolean
                 }
                 Update: {
                     achievements?: string[]
@@ -97,7 +96,7 @@ export type Database = {
                     role?: string
                     sort_order?: number
                     start_label?: string | null
-                    updated_at?: string
+                    is_published?: boolean
                 }
                 Relationships: []
             }
@@ -107,15 +106,14 @@ export type Database = {
                     category: string | null
                     created_at: string
                     excerpt: string | null
-                    featured: boolean
-                    id: string
+                    featured?: boolean
                     published_at: string | null
                     read_time: string | null
                     seo_description: string | null
                     seo_title: string | null
                     slug: string
                     status: string
-                    tags: string[]
+                    tags?: string[]
                     title: string
                     updated_at: string
                 }
@@ -125,7 +123,6 @@ export type Database = {
                     created_at?: string
                     excerpt?: string | null
                     featured?: boolean
-                    id?: string
                     published_at?: string | null
                     read_time?: string | null
                     seo_description?: string | null
@@ -142,7 +139,6 @@ export type Database = {
                     created_at?: string
                     excerpt?: string | null
                     featured?: boolean
-                    id?: string
                     published_at?: string | null
                     read_time?: string | null
                     seo_description?: string | null
@@ -168,7 +164,6 @@ export type Database = {
                     state: string;
                     title: string;
                     updated_at: string;
-                    verification: string;
                 };
                 Insert: {
                     created_at?: string;
@@ -182,7 +177,6 @@ export type Database = {
                     state?: string;
                     title: string;
                     updated_at?: string;
-                    verification?: string;
                 };
                 Update: {
                     created_at?: string;
@@ -196,7 +190,6 @@ export type Database = {
                     state?: string;
                     title?: string;
                     updated_at?: string;
-                    verification?: string;
                 };
                 Relationships: []
             }
@@ -230,7 +223,7 @@ export type Database = {
                     level: string
                     name: string
                     sort_order: number
-                    updated_at: string
+                    is_published: boolean
                 }
                 Insert: {
                     category: string
@@ -240,7 +233,7 @@ export type Database = {
                     level: string
                     name: string
                     sort_order?: number
-                    updated_at?: string
+                    is_published?: boolean
                 }
                 Update: {
                     category?: string
@@ -250,7 +243,7 @@ export type Database = {
                     level?: string
                     name?: string
                     sort_order?: number
-                    updated_at?: string
+                    is_published?: boolean
                 }
                 Relationships: []
             }

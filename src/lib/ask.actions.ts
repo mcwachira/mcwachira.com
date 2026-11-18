@@ -7,6 +7,16 @@ import { GoogleGenAI } from "@google/genai";
 import { z } from "zod";
 import { createClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
+import { consumeRateLimit } from "@/lib/rate-limit";
+import { getAllArticles, GitHubContentError } from "@/lib/writing";
+
+async function publishedWriting() {
+    try { return await getAllArticles(); } catch (error) {
+        if (!(error instanceof GitHubContentError)) throw error;
+        console.error("Q&A writing source is unavailable:", error.code);
+        return [];
+    }
+}
 
 /* -------------------------------------------------------
    Validation
@@ -43,28 +53,8 @@ export type AskResult =
 const WINDOW_MS = 15 * 60 * 1000;
 const MAX_PER_WINDOW = 10;
 
-const hits = new Map<string, number[]>();
-
 function rateLimited(ip: string): boolean {
-    const now = Date.now();
-
-    const recent = (hits.get(ip) ?? []).filter(
-        (time) => now - time < WINDOW_MS,
-    );
-
-    if (recent.length >= MAX_PER_WINDOW) {
-        hits.set(ip, recent);
-        return true;
-    }
-
-    recent.push(now);
-    hits.set(ip, recent);
-
-    if (hits.size > 5000) {
-        hits.clear();
-    }
-
-    return false;
+    return !consumeRateLimit(`qa:${ip}`, MAX_PER_WINDOW, WINDOW_MS).allowed;
 }
 
 /* -------------------------------------------------------
@@ -156,25 +146,22 @@ async function buildContext(): Promise<string> {
             .select(
                 "role, company, location, start_label, end_label, kind, description, achievements",
             )
+            .eq("is_published", true)
             .order("sort_order"),
 
         sb
             .from("skills")
             .select("name, category, level, evidence")
+            .eq("is_published", true)
             .order("sort_order"),
 
-        sb
-            .from("posts")
-            .select("title, category, excerpt")
-            .eq("status", "published")
-            .order("published_at"),
+        publishedWriting(),
     ]);
 
     const errors = [
         projects.error && `projects: ${projects.error.message}`,
         experiences.error && `experiences: ${experiences.error.message}`,
         skills.error && `skills: ${skills.error.message}`,
-        posts.error && `posts: ${posts.error.message}`,
     ].filter(Boolean);
 
     if (errors.length > 0) {
@@ -241,10 +228,10 @@ async function buildContext(): Promise<string> {
         );
     }
 
-    if (posts.data?.length) {
-        const lines = posts.data.map((post) => {
+    if (posts.length) {
+        const lines = posts.map((post) => {
             return `- "${post.title}" (${post.category}): ${cut(
-                post.excerpt ?? "",
+                post.description,
                 250,
             )}`;
         });
@@ -265,7 +252,7 @@ async function buildContext(): Promise<string> {
         projects: projects.data?.length ?? 0,
         experiences: experiences.data?.length ?? 0,
         skills: skills.data?.length ?? 0,
-        posts: posts.data?.length ?? 0,
+        posts: posts.length,
     });
 
     return context;
@@ -282,7 +269,7 @@ const getCachedSiteContext = unstable_cache(
     ["portfolio-site-qa-context-v1"],
     {
         revalidate: 300,
-        tags: ["portfolio-site-qa-context"],
+        tags: ["portfolio-site-qa-context", "public-projects", "public-experiences", "public-skills", "writing-articles"],
     },
 );
 
@@ -347,11 +334,11 @@ export async function askSite(
 
         /* Verify Gemini configuration */
 
-        const apiKey = process.env.GEMINI_API_KEY;
+        const apiKey = process.env.GOOGLE_GENAI_API_KEY ?? process.env.GEMINI_API_KEY;
 
         if (!apiKey) {
             throw new Error(
-                "GEMINI_API_KEY is not configured.",
+                "GOOGLE_GENAI_API_KEY is not configured.",
             );
         }
 
@@ -464,8 +451,8 @@ export async function askSite(
             ),
             error:
                 err instanceof Error
-                    ? err.message
-                    : String(err),
+                    ? err.name
+                    : "Unknown error",
         });
 
         return {

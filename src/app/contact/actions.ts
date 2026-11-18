@@ -1,272 +1,87 @@
-
 "use server";
 
+import { createHash, timingSafeEqual } from "node:crypto";
 import { Resend } from "resend";
+import { cookies, headers } from "next/headers";
 import { createClient } from "@/integrations/supabase/server";
-import { cookies } from "next/headers";
+import { consumeRateLimit } from "@/lib/rate-limit";
 
 type ContactInput = {
-    name: string;
-    email: string;
-    message: string;
-    website?: string;
-    csrfToken?: string;
+    name: string; email: string; message: string; website?: string;
+    csrfToken?: string; submissionId: string;
 };
-
-type ContactResult =
-    | {
-    ok: true;
-    emailSent: boolean;
-}
-    | {
-    ok: false;
-    message: string;
-    fieldErrors?: {
-        name?: string;
-        email?: string;
-        message?: string;
-    };
-};
-
-const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+type FieldErrors = { name?: string; email?: string; message?: string };
+type ContactResult = { ok: true; emailSent: boolean } | { ok: false; message: string; fieldErrors?: FieldErrors };
 const CSRF_COOKIE_NAME = "csrf_token";
-const CSRF_COOKIE_MAX_AGE = 60 * 60 * 24; // 24 hours
+const hash = (value: string) => createHash("sha256").update(value).digest("hex");
 
-// Rate limit: 5 submissions per hour per email
-const RATE_LIMIT_MAX = 5;
-const RATE_LIMIT_WINDOW_MS = 60 * 60 * 1000;
-
-async function getCsrfToken(): Promise<string> {
-    const cookieStore = await cookies();
-    let token = cookieStore.get(CSRF_COOKIE_NAME)?.value;
-
-    if (!token) {
-        token = crypto.randomUUID();
-        cookieStore.set(CSRF_COOKIE_NAME, token, {
-            httpOnly: true,
-            secure: process.env.NODE_ENV === "production",
-            sameSite: "strict",
-            maxAge: CSRF_COOKIE_MAX_AGE,
-            path: "/",
-        });
-    }
-
+export async function getContactCsrfToken(): Promise<string> {
+    const store = await cookies();
+    const current = store.get(CSRF_COOKIE_NAME)?.value;
+    if (current && /^[\da-f-]{36}$/i.test(current)) return current;
+    const token = crypto.randomUUID();
+    store.set(CSRF_COOKIE_NAME, token, {
+        httpOnly: true, secure: process.env.NODE_ENV === "production",
+        sameSite: "strict", maxAge: 86400, path: "/",
+    });
     return token;
 }
 
-async function validateCsrfToken(submittedToken: string | undefined): Promise<boolean> {
-    if (!submittedToken) {
-        return false;
-    }
-
-    const cookieStore = await cookies();
-    const cookieToken = cookieStore.get(CSRF_COOKIE_NAME)?.value;
-
-    if (!cookieToken) {
-        return false;
-    }
-
-    // Constant-time comparison to prevent timing attacks
-    if (submittedToken.length !== cookieToken.length) {
-        return false;
-    }
-
-    let result = 0;
-    for (let i = 0; i < submittedToken.length; i++) {
-        result |= submittedToken.charCodeAt(i) ^ cookieToken.charCodeAt(i);
-    }
-
-    return result === 0;
-}
-
-async function checkRateLimit(supabase: Awaited<ReturnType<typeof createClient>>, email: string): Promise<{ allowed: boolean; retryAfter?: number }> {
-    const windowStart = new Date(Date.now() - RATE_LIMIT_WINDOW_MS).toISOString();
-
-    const { data, error } = await supabase
-        .from("contact_messages")
-        .select("created_at")
-        .eq("email", email)
-        .gte("created_at", windowStart)
-        .order("created_at", { ascending: false })
-        .limit(RATE_LIMIT_MAX);
-
-    if (error) {
-        console.error("Rate limit check error:", error);
-        // Fail open - allow request if rate limit check fails
-        return { allowed: true };
-    }
-
-    const count = data?.length ?? 0;
-
-    if (count >= RATE_LIMIT_MAX) {
-        const oldestInWindow = data?.[data.length - 1]?.created_at;
-        const retryAfter = oldestInWindow
-            ? Math.max(0, Math.ceil((new Date(oldestInWindow).getTime() + RATE_LIMIT_WINDOW_MS - Date.now()) / 1000))
-            : RATE_LIMIT_WINDOW_MS / 1000;
-        return { allowed: false, retryAfter };
-    }
-
-    return { allowed: true };
-}
-
-export async function submitContactMessage(
-    input: ContactInput,
-): Promise<ContactResult> {
+export async function submitContactMessage(input: ContactInput): Promise<ContactResult> {
     try {
-        // Validate CSRF token
-        const csrfValid = await validateCsrfToken(input.csrfToken);
-        if (!csrfValid) {
-            return {
-                ok: false,
-                message: "Invalid request. Please refresh the page and try again.",
-            };
+        const store = await cookies();
+        const token = store.get(CSRF_COOKIE_NAME)?.value;
+        const submitted = input?.csrfToken;
+        if (!token || typeof submitted !== "string" || Buffer.byteLength(submitted) !== Buffer.byteLength(token)
+            || !timingSafeEqual(Buffer.from(submitted), Buffer.from(token))) {
+            return { ok: false, message: "Invalid request. Please refresh the page and try again." };
         }
-
-        // Validate input on the server.
-        const name = String(input?.name ?? "").trim();
-        const email = String(input?.email ?? "").trim().toLowerCase();
-        const message = String(input?.message ?? "").trim();
-        const website = String(input?.website ?? "").trim();
-
-        const fieldErrors: {
-            name?: string;
-            email?: string;
-            message?: string;
-        } = {};
-
-        if (!name || name.length > 120) {
-            fieldErrors.name = "Please provide a valid name.";
+        const name = typeof input.name === "string" ? input.name.trim() : "";
+        const email = typeof input.email === "string" ? input.email.trim().toLowerCase() : "";
+        const message = typeof input.message === "string" ? input.message.trim() : "";
+        const fieldErrors: FieldErrors = {};
+        if (!name || name.length > 120) fieldErrors.name = "Please provide a name of up to 120 characters.";
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) fieldErrors.email = "Please provide a valid email address.";
+        if (message.length < 20 || message.length > 10000) fieldErrors.message = "Your message must be between 20 and 10,000 characters.";
+        if (Object.keys(fieldErrors).length) return { ok: false, message: "Please correct the highlighted fields.", fieldErrors };
+        if (input.website) return { ok: true, emailSent: false };
+        if (typeof input.submissionId !== "string" || !/^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/i.test(input.submissionId)) {
+            return { ok: false, message: "Please refresh the page and try again." };
         }
+        const requestHeaders = await headers();
+        const ip = requestHeaders.get("x-forwarded-for")?.split(",")[0]?.trim() || token;
+        const limits = [consumeRateLimit(`contact-ip:${hash(ip)}`, 20, 3600000), consumeRateLimit(`contact-email:${hash(email)}`, 5, 3600000)];
+        const blocked = limits.find(limit => !limit.allowed);
+        if (blocked) return { ok: false, message: `Too many submissions. Please try again in ${Math.ceil(blocked.retryAfter / 60)} minutes.` };
 
-        if (!emailPattern.test(email) || email.length > 254) {
-            fieldErrors.email = "Please provide a valid email address.";
-        }
-
-        if (message.length < 20 || message.length > 10000) {
-            fieldErrors.message =
-                "Your message must be between 20 and 10,000 characters.";
-        }
-
-        if (Object.keys(fieldErrors).length > 0) {
-            return {
-                ok: false,
-                message: "Please correct the highlighted fields.",
-                fieldErrors,
-            };
-        }
-
-        // Honeypot: silently accept automated bot submissions.
-        if (website) {
-            return {
-                ok: true,
-                emailSent: false,
-            };
-        }
-
+        // Stable per visitor and attempt: retries cannot create another database row.
+        const digest = hash(JSON.stringify([token, input.submissionId, name, email, message]));
+        const id = `${digest.slice(0,8)}-${digest.slice(8,12)}-4${digest.slice(13,16)}-a${digest.slice(17,20)}-${digest.slice(20,32)}`;
         const supabase = await createClient();
-
-        // Rate limiting by email
-        const { allowed, retryAfter } = await checkRateLimit(supabase, email);
-
-        if (!allowed) {
-            return {
-                ok: false,
-                message: `Too many submissions. Please try again in ${Math.ceil((retryAfter ?? 3600) / 60)} minutes.`,
-                fieldErrors: {
-                    message: `Rate limit exceeded. Please wait before submitting again.`,
-                },
-            };
+        // Do not SELECT the private inbox as an anonymous visitor.
+        const { error } = await supabase.from("contact_messages").insert({ id, name, email, message, status: "new" });
+        if (error) {
+            if (error.code === "23505" && /\(id\)/.test(error.details ?? "")) return { ok: true, emailSent: false };
+            console.error("Contact message could not be stored:", error.code);
+            return { ok: false, message: "Your message could not be saved. Please try again, or contact me by email." };
         }
-
-        // Save the enquiry before attempting email delivery.
-        const { data, error } = await supabase
-            .from("contact_messages")
-            .insert({
-                name,
-                email,
-                message,
-                status: "new",
-                read: false,
-            })
-            .select("id")
-            .single();
-
-        if (error || !data) {
-            console.error("Contact message database error:", error);
-
-            return {
-                ok: false,
-                message: "Your message could not be saved. Please try again.",
-            };
-        }
-
-        // Email notification is independent of database persistence.
-        const resendApiKey = process.env.RESEND_API_KEY;
-        const notificationEmail = process.env.CONTACT_NOTIFICATION_EMAIL;
-        const fromEmail = process.env.RESEND_FROM_EMAIL;
-
-        if (!resendApiKey || !notificationEmail || !fromEmail) {
-            console.error("Contact email configuration is incomplete.");
-
-            return {
-                ok: true,
-                emailSent: false,
-            };
-        }
-
+        const apiKey = process.env.RESEND_API_KEY;
+        const recipient = process.env.CONTACT_NOTIFICATION_EMAIL;
+        const from = process.env.RESEND_FROM_EMAIL;
+        if (!apiKey || !recipient || !from) return { ok: true, emailSent: false };
         try {
-            const resend = new Resend(resendApiKey);
-
-            const { error: emailError } = await resend.emails.send({
-                from: fromEmail,
-                to: notificationEmail,
-                replyTo: email,
-                subject: `New website enquiry from ${name}`,
-                text: [
-                    "New contact form submission",
-                    "",
-                    `Name: ${name}`,
-                    `Email: ${email}`,
-                    "",
-                    "Message:",
-                    message,
-                    "",
-                    `Message ID: ${data.id}`,
-                ].join("\n"),
+            const { error: emailError } = await new Resend(apiKey).emails.send({
+                from, to: recipient, replyTo: email, subject: `New website enquiry from ${name.replace(/[\r\n]/g, " ")}`,
+                text: `New contact form submission\n\nName: ${name}\nEmail: ${email}\n\nMessage:\n${message}\n\nMessage ID: ${id}`,
             });
-
-            if (emailError) {
-                console.error("Resend notification error:", emailError);
-
-                return {
-                    ok: true,
-                    emailSent: false,
-                };
-            }
-
-            return {
-                ok: true,
-                emailSent: true,
-            };
-        } catch (emailError) {
-            console.error("Contact email delivery failed:", emailError);
-
-            return {
-                ok: true,
-                emailSent: false,
-            };
+            if (emailError) console.error("Contact notification could not be delivered.");
+            return { ok: true, emailSent: !emailError };
+        } catch {
+            console.error("Contact notification service is unavailable.");
+            return { ok: true, emailSent: false };
         }
-    } catch (error) {
-        console.error("Contact submission failed:", error);
-
-        return {
-            ok: false,
-            message: "Your message could not be sent. Please try again.",
-        };
+    } catch {
+        console.error("Contact submission service is unavailable.");
+        return { ok: false, message: "Your message could not be sent. Please try again, or contact me by email." };
     }
-}
-
-// Server action to get/set CSRF token for the contact form
-export async function getContactCsrfToken(): Promise<string> {
-    return getCsrfToken();
 }
