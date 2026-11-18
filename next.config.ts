@@ -6,6 +6,18 @@ const nextConfig: NextConfig = {
   },
   cacheComponents: true,
   partialPrefetching: true,
+  // Resolve metadata publication checks before committing HTTP headers, so
+  // unknown content returns 404 rather than a streamed 200 with a 404 UI.
+  htmlLimitedBots: /.*/,
+  poweredByHeader: false,
+  async headers() {
+    return [{ source: "/:path*", headers: [
+      { key: "X-Content-Type-Options", value: "nosniff" },
+      { key: "X-Frame-Options", value: "DENY" },
+      { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+      { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
+    ] }];
+  },
   images: {
     remotePatterns: [
       {
