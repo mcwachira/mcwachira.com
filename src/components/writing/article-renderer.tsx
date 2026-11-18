@@ -1,10 +1,10 @@
-"use client";
+import "server-only";
 
-import * as React from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { MDXRemote } from "next-mdx-remote/rsc";
-import { mdxComponents, type MDXComponents } from "./mdx-components";
+import { compileMDX } from "next-mdx-remote/rsc";
+import { restrictMdx } from "@/lib/writing/safe-mdx";
+import { ArticleContentFallback, mdxComponents, type MDXComponents } from "./mdx-components";
 
 interface ArticleRendererProps {
     content: string;
@@ -12,39 +12,22 @@ interface ArticleRendererProps {
     components?: MDXComponents;
 }
 
-export function ArticleRenderer({ content, format, components }: ArticleRendererProps) {
-    const mergedComponents = React.useMemo(
-        () => ({ ...mdxComponents, ...components }),
-        [components]
-    );
-
+export async function ArticleRenderer({ content, format, components }: ArticleRendererProps) {
+    const merged = { ...mdxComponents, ...components };
     if (format === "mdx") {
-        return <MDXRemote source={content} components={mergedComponents} />;
+        try {
+            const { content: rendered } = await compileMDX({
+                source: content,
+                components: merged,
+                options: { blockJS: true, blockDangerousJS: true, mdxOptions: { remarkPlugins: [remarkGfm, restrictMdx] } },
+            });
+            return rendered;
+        } catch {
+            console.error("An article contains malformed or unsupported MDX.");
+            return <ArticleContentFallback />;
+        }
     }
-
-    return (
-        <ReactMarkdown
-            remarkPlugins={[remarkGfm]}
-            components={mergedComponents}
-        >
-            {content}
-        </ReactMarkdown>
-    );
+    return <ReactMarkdown skipHtml remarkPlugins={[remarkGfm]} components={merged}>{content}</ReactMarkdown>;
 }
 
-export function ArticleRendererServer({ content, format, components }: ArticleRendererProps) {
-    const mergedComponents = { ...mdxComponents, ...components };
-
-    if (format === "mdx") {
-        return <MDXRemote source={content} components={mergedComponents} />;
-    }
-
-    return (
-        <ReactMarkdown
-            remarkPlugins={[remarkGfm]}
-            components={mergedComponents}
-        >
-            {content}
-        </ReactMarkdown>
-    );
-}
+export const ArticleRendererServer = ArticleRenderer;

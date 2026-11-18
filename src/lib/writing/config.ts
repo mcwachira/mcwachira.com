@@ -1,3 +1,5 @@
+import "server-only";
+
 export interface WritingRepoConfig {
     owner: string;
     name: string;
@@ -8,7 +10,7 @@ export interface WritingRepoConfig {
 function getConfig(): WritingRepoConfig | null {
     const owner = process.env.WRITING_REPO_OWNER;
     const name = process.env.WRITING_REPO_NAME;
-    const branch = process.env.WRITING_REPO_BRANCH ?? "main";
+    const branch = process.env.WRITING_REPO_BRANCH?.trim() || "main";
     const token = process.env.GITHUB_TOKEN;
 
     if (!owner || !name) {
@@ -23,11 +25,11 @@ export function getRepoConfig(): WritingRepoConfig | null {
 }
 
 export function getRawBaseUrl(config: WritingRepoConfig): string {
-    return `https://raw.githubusercontent.com/${config.owner}/${config.name}/${config.branch}`;
+    return `https://raw.githubusercontent.com/${encodeURIComponent(config.owner)}/${encodeURIComponent(config.name)}/${encodeURIComponent(config.branch)}`;
 }
 
 export function getApiBaseUrl(config: WritingRepoConfig): string {
-    return `https://api.github.com/repos/${config.owner}/${config.name}`;
+    return `https://api.github.com/repos/${encodeURIComponent(config.owner)}/${encodeURIComponent(config.name)}`;
 }
 
 export function getHeaders(config: WritingRepoConfig): HeadersInit {

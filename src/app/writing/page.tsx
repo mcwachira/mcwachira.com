@@ -3,17 +3,17 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 import { Page } from "@/components/page-layout";
-import { getAllArticles } from "@/lib/writing";
+import { getAllArticles, GitHubContentError } from "@/lib/writing";
 
 export const metadata: Metadata = {
-    title: "Writing — Charles Wachira",
+    title: "Writing",
     description:
-        "Engineering notes on Node.js, Next.js and Zoho automation from Charles Wachira, senior software engineer based in Diani, Kenya.",
+        "Engineering notes on Node.js, Next.js and Zoho automation from Charles Wachira, software engineer and automation specialist based in Nairobi, Kenya.",
     alternates: {
         canonical: "https://mcwachira.com/writing",
     },
     openGraph: {
-        title: "Writing — Charles Wachira",
+        title: "Engineering Notes by Charles Wachira",
         description:
             "Engineering notes on Node.js, Next.js and Zoho automation.",
         type: "website",
@@ -21,6 +21,8 @@ export const metadata: Metadata = {
     },
     twitter: {
         card: "summary_large_image",
+        title: "Engineering Notes by Charles Wachira",
+        description: "Engineering notes on Node.js, Next.js and Zoho automation from Nairobi, Kenya.",
     },
 };
 
@@ -40,7 +42,15 @@ function formatDate(date: string) {
 }
 
 export default async function WritingPage() {
-    const posts = await getAllArticles();
+    let posts: Awaited<ReturnType<typeof getAllArticles>> = [];
+    let unavailable = false;
+    try {
+        posts = await getAllArticles();
+    } catch (error) {
+        if (!(error instanceof GitHubContentError)) throw error;
+        console.error("Writing index is temporarily unavailable:", error.code);
+        unavailable = true;
+    }
 
     return (
         <Page>
@@ -67,14 +77,14 @@ export default async function WritingPage() {
                         <p className="label">No. 001 / Coming soon</p>
 
                         <h2 className="mt-4 font-display text-2xl font-bold">
-                            Notes are being prepared.
+                            {unavailable ? "Notes are temporarily unavailable." : "Notes are being prepared."}
                         </h2>
 
                         <p className="mt-3 max-w-lg text-sm leading-relaxed text-muted-foreground">
-                            I&apos;m putting together technical articles
+                            {unavailable ? "Please try again shortly. You can explore my work in the meantime." : <>I&apos;m putting together technical articles
                             covering lessons from real engineering work,
                             software architecture and business automation.
-                            They&apos;ll be published here soon.
+                            They&apos;ll be published here soon.</>}
                         </p>
 
                         <Link

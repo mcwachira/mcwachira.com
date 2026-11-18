@@ -60,7 +60,7 @@ export function validateFrontmatter(data: unknown): ArticleFrontmatter {
         throw new Error("Frontmatter validation failed: slug is required");
     }
 
-    if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(fm.slug)) {
+    if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(fm.slug) || fm.slug.length > 180) {
         throw new Error(
             "Frontmatter validation failed: slug must use lowercase letters, numbers, and hyphens"
         );
@@ -104,6 +104,15 @@ export function validateFrontmatter(data: unknown): ArticleFrontmatter {
     if (fm.coverImage !== undefined && typeof fm.coverImage !== "string") {
         throw new Error("Frontmatter validation failed: coverImage must be a string if provided");
     }
+    if (typeof fm.coverImage === "string" && !/^(https:\/\/|\/(?!\/))/.test(fm.coverImage)) {
+        throw new Error("Frontmatter validation failed: coverImage must be HTTPS or a local absolute path");
+    }
+
+    for (const field of ["readTime", "seoTitle", "seoDescription"]) {
+        if (fm[field] !== undefined && typeof fm[field] !== "string") {
+            throw new Error(`Frontmatter validation failed: ${field} must be a string if provided`);
+        }
+    }
 
     if (fm.readTime !== undefined && typeof fm.readTime !== "string") {
         throw new Error("Frontmatter validation failed: readTime must be a string if provided");
@@ -128,7 +137,7 @@ export function validateFrontmatter(data: unknown): ArticleFrontmatter {
         coverImage: fm.coverImage?.trim(),
         category: fm.category?.trim(),
         readTime: fm.readTime?.trim(),
-        seoTitle: fm.seoTitle?.trim(),
-        seoDescription: fm.seoDescription?.trim(),
+        seoTitle: fm.seoTitle?.trim() || undefined,
+        seoDescription: fm.seoDescription?.trim() || undefined,
     };
 }

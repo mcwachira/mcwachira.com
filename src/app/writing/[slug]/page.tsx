@@ -5,12 +5,21 @@ import { notFound } from "next/navigation";
 
 import { Page } from "@/components/page-layout";
 import { ArticleRenderer } from "@/components/writing";
-import { getArticleBySlug, getAllArticles, getPublishedArticleSlugs } from "@/lib/writing";
+import { getArticleBySlug, getAllArticles, getPublishedArticleSlugs, GitHubContentError } from "@/lib/writing";
 
 const VALIDATION_SLUG = "__next_cache_validation__";
 
+// Resolve publication status before streaming to preserve HTTP 404 responses.
+export const instant = false;
+
 export async function generateStaticParams() {
-    const slugs = await getPublishedArticleSlugs();
+    let slugs: string[] = [];
+    try {
+        slugs = await getPublishedArticleSlugs();
+    } catch (error) {
+        if (!(error instanceof GitHubContentError)) throw error;
+        console.error("Writing prerender source is unavailable:", error.code);
+    }
 
     return slugs.length > 0
         ? slugs.map((slug) => ({ slug }))
@@ -20,7 +29,7 @@ export async function generateStaticParams() {
 async function getPost(slug: string) {
     const article = await getArticleBySlug(slug);
 
-    if (!article) {
+    if (!article || !article.frontmatter.published) {
         return null;
     }
 
@@ -37,6 +46,7 @@ async function getPost(slug: string) {
         seoTitle: article.frontmatter.seoTitle,
         seoDescription: article.frontmatter.seoDescription,
         tags: article.frontmatter.tags,
+        coverImage: article.frontmatter.coverImage,
     };
 }
 
@@ -55,42 +65,12 @@ export async function generateMetadata({
     const post = await getPost(slug);
 
     if (!post) {
-        return {
-            title: "Not found — Charles Wachira",
-            robots: {
-                index: false,
-                follow: false,
-            },
-        };
+        notFound();
     }
 
-    const title = `${post.seoTitle ?? post.title} — Charles Wachira`;
-    const description = post.seoDescription ?? post.excerpt;
+    const title = post.seoTitle?.trim() || post.title;
+    const description = post.seoDescription?.trim() || post.excerpt;
     const url = `https://mcwachira.com/writing/${post.slug}`;
-
-    const structuredData = {
-        "@context": "https://schema.org",
-        "@type": "BlogPosting",
-        headline: post.seoTitle ?? post.title,
-        description: post.seoDescription ?? post.excerpt,
-        url,
-        datePublished: post.publishedAt,
-        dateModified: post.updatedAt ?? post.publishedAt,
-        author: {
-            "@type": "Person",
-            name: "Charles Wachira",
-            url: "https://mcwachira.com",
-        },
-        publisher: {
-            "@type": "Person",
-            name: "Charles Wachira",
-            url: "https://mcwachira.com",
-        },
-        mainEntityOfPage: {
-            "@type": "WebPage",
-            "@id": url,
-        },
-    };
 
     return {
         title,
@@ -107,14 +87,13 @@ export async function generateMetadata({
             modifiedTime: post.updatedAt,
             authors: ["Charles Wachira"],
             tags: post.tags,
+            ...(post.coverImage ? { images: [post.coverImage] } : {}),
         },
         twitter: {
             card: "summary_large_image",
             title,
             description,
-        },
-        other: {
-            "script:ld+json": JSON.stringify(structuredData).replace(/</g, "\\u003c"),
+            ...(post.coverImage ? { images: [post.coverImage] } : {}),
         },
     };
 }
@@ -151,6 +130,18 @@ export default async function BlogPostPage({ params }: PageProps) {
         .slice(0, 2);
 
     const url = `https://mcwachira.com/writing/${post.slug}`;
+    const structuredData = {
+        "@context": "https://schema.org",
+        "@type": "BlogPosting",
+        headline: post.seoTitle?.trim() || post.title,
+        description: post.seoDescription?.trim() || post.excerpt,
+        url,
+        datePublished: post.publishedAt,
+        dateModified: post.updatedAt ?? post.publishedAt,
+        ...(post.coverImage ? { image: post.coverImage } : {}),
+        author: { "@type": "Person", name: "Charles Wachira", url: "https://mcwachira.com" },
+        mainEntityOfPage: { "@type": "WebPage", "@id": url },
+    };
 
     const shares = [
         {
@@ -169,6 +160,7 @@ export default async function BlogPostPage({ params }: PageProps) {
 
     return (
         <Page>
+            <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData).replace(/</g, "\\u003c") }} />
             <article className="shell grid12 py-12 md:py-16">
                 <header className="col-span-2 md:col-span-6 lg:col-span-8 lg:col-start-3">
                     <Link
@@ -212,7 +204,7 @@ export default async function BlogPostPage({ params }: PageProps) {
                                             : "_blank"
                                     }
                                     rel="noreferrer"
-                                    className="font-mono text-xs uppercase tracking-[0.14em] underline underline-offset-4 hover:text-accent"
+                                    className="font-mono text-xs uppercase tracking-[0.14em] underline underline-offset-4 hover:text-accent-ink"
                                 >
                                     {share.label}
                                 </a>

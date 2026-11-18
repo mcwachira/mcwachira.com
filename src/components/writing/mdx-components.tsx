@@ -1,6 +1,9 @@
-"use client";
-
 import * as React from "react";
+import { hasValidMdxComponentProps } from "@/lib/writing/safe-mdx";
+
+export function ArticleContentFallback() {
+    return <p role="status">This article cannot be displayed right now. Please explore the other notes.</p>;
+}
 
 interface CalloutProps {
     type: "note" | "warning" | "tip" | "danger";
@@ -8,7 +11,9 @@ interface CalloutProps {
     children: React.ReactNode;
 }
 
-export function Callout({ type, title, children }: CalloutProps) {
+export function Callout({ type = "note", title, children }: CalloutProps) {
+    if (!hasValidMdxComponentProps("Callout", { type, title })) return <ArticleContentFallback />;
+
     const styles: Record<string, string> = {
         note: "border-blue-500 bg-blue-500/10 text-blue-900 dark:text-blue-100",
         warning: "border-amber-500 bg-amber-500/10 text-amber-900 dark:text-amber-100",
@@ -96,6 +101,8 @@ interface CodeExampleProps {
 }
 
 export function CodeExample({ language, title, children, filename }: CodeExampleProps) {
+    if (!hasValidMdxComponentProps("CodeExample", { language, title, filename })) return <ArticleContentFallback />;
+
     return (
         <div className="my-4 overflow-hidden edge">
             {(title || filename) && (
@@ -125,6 +132,8 @@ interface ImageWithCaptionProps {
 }
 
 export function ImageWithCaption({ src, alt, caption, width, height }: ImageWithCaptionProps) {
+    if (!hasValidMdxComponentProps("ImageWithCaption", { src, alt, caption, width, height })) return <ArticleContentFallback />;
+
     return (
         <figure className="my-6">
             <div className="edge overflow-hidden">
@@ -153,6 +162,8 @@ interface YouTubeEmbedProps {
 }
 
 export function YouTubeEmbed({ videoId, title }: YouTubeEmbedProps) {
+    if (!hasValidMdxComponentProps("YouTubeEmbed", { videoId, title })) return <ArticleContentFallback />;
+
     return (
         <div className="my-6 aspect-video w-full max-w-4xl mx-auto">
             <iframe
@@ -172,10 +183,13 @@ interface ComparisonTableProps {
     caption?: string;
 }
 
-export function ComparisonTable({ headers, rows, caption }: ComparisonTableProps) {
+export function ComparisonTable({ headers = [], rows = [], caption }: ComparisonTableProps) {
+    if (!hasValidMdxComponentProps("ComparisonTable", { headers, rows, caption })) return <ArticleContentFallback />;
+
     return (
         <div className="my-6 overflow-x-auto">
             <table className="w-full border-collapse">
+                {caption && <caption className="mb-2 text-sm text-muted-foreground font-mono text-center">{caption}</caption>}
                 <thead>
                     <tr className="border-b border-border bg-muted">
                         {headers.map((header, i) => (
@@ -197,11 +211,6 @@ export function ComparisonTable({ headers, rows, caption }: ComparisonTableProps
                     ))}
                 </tbody>
             </table>
-            {caption && (
-                <caption className="mt-2 text-sm text-muted-foreground font-mono text-center">
-                    {caption}
-                </caption>
-            )}
         </div>
     );
 }
@@ -212,6 +221,8 @@ interface ExternalLinkProps {
 }
 
 export function ExternalLink({ href, children }: ExternalLinkProps) {
+    if (!hasValidMdxComponentProps("ExternalLink", { href })) return <ArticleContentFallback />;
+
     const isExternal = href.startsWith("http") && !href.startsWith("https://mcwachira.com");
     
     return (
@@ -219,7 +230,7 @@ export function ExternalLink({ href, children }: ExternalLinkProps) {
             href={href}
             target={isExternal ? "_blank" : undefined}
             rel={isExternal ? "noopener noreferrer" : undefined}
-            className="inline-flex items-center gap-1 underline underline-offset-2 hover:text-accent"
+            className="inline-flex items-center gap-1 underline underline-offset-2 hover:text-accent-ink"
         >
             {children}
             {isExternal && (
@@ -252,7 +263,7 @@ export const mdxComponents = {
     ComparisonTable,
     ExternalLink,
     // Override default elements for consistent styling
-    h1: (props: React.HTMLAttributes<HTMLHeadingElement>) => <h1 {...props} className="fluid-section font-bold" />,
+    h1: (props: React.HTMLAttributes<HTMLHeadingElement>) => <h2 {...props} className="fluid-section font-bold" />,
     h2: (props: React.HTMLAttributes<HTMLHeadingElement>) => <h2 {...props} className="text-2xl font-bold mt-8 mb-4" />,
     h3: (props: React.HTMLAttributes<HTMLHeadingElement>) => <h3 {...props} className="text-xl font-bold mt-6 mb-3" />,
     h4: (props: React.HTMLAttributes<HTMLHeadingElement>) => <h4 {...props} className="text-lg font-bold mt-4 mb-2" />,
@@ -264,13 +275,15 @@ export const mdxComponents = {
         <blockquote {...props} className="mt-4 border-l-4 border-accent pl-4 italic text-muted-foreground" />
     ),
     a: (props: React.AnchorHTMLAttributes<HTMLAnchorElement>) => {
-        const isExternal = props.href?.startsWith("http") && !props.href?.startsWith("https://mcwachira.com");
+        const href = typeof props.href === "string" ? props.href : undefined;
+        const isExternal = href?.startsWith("http") && !href.startsWith("https://mcwachira.com");
         return (
             <a
                 {...props}
+                href={href}
                 target={isExternal ? "_blank" : undefined}
                 rel={isExternal ? "noopener noreferrer" : undefined}
-                className="underline underline-offset-2 hover:text-accent"
+                className="underline underline-offset-2 hover:text-accent-ink"
             />
         );
     },
@@ -287,12 +300,9 @@ export const mdxComponents = {
     img: (props: React.ImgHTMLAttributes<HTMLImageElement>) => {
         const { alt, ...rest } = props;
         return (
-            <figure className="my-6">
-                <div className="edge overflow-hidden">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img {...rest} alt={alt || ""} className="w-full h-auto" loading="lazy" />
-                </div>
-            </figure>
+            // Markdown images can occur inside paragraphs; keep this phrasing content.
+            // eslint-disable-next-line @next/next/no-img-element
+            <img {...rest} alt={alt || ""} className="my-6 w-full h-auto edge" loading="lazy" />
         );
     },
 };

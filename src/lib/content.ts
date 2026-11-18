@@ -1,5 +1,6 @@
 
 import { queryOptions } from "@tanstack/react-query";
+import { z } from "zod";
 
 import {
     listProjects,
@@ -10,47 +11,46 @@ import {
 import { getAllArticles, getArticleBySlug, GitHubContentError } from "./writing";
 
 import type { Project, EngineeringProject } from "@/data/site";
+import { caseStudyDataSchema, engineeringDataSchema, getProjectVerification } from "./project-data";
 
-export type SiteSettings = {
-    statement?: string;
-    currentLine?: string;
-    metrics?: {
-        value: string;
-        label: string;
-    }[];
-    contactHeading?: string;
-    contactBody?: string;
-    homeTitle?: string;
-    homeDescription?: string;
-    ogTitle?: string;
-    ogDescription?: string;
-};
+const settingsSchema = z.object({
+    statement: z.string().optional(), currentLine: z.string().optional(),
+    metrics: z.array(z.object({ value: z.string(), label: z.string() })).optional(),
+    contactHeading: z.string().optional(), contactBody: z.string().optional(),
+    homeTitle: z.string().optional(), homeDescription: z.string().optional(),
+    ogTitle: z.string().optional(), ogDescription: z.string().optional(),
+});
+export type SiteSettings = z.infer<typeof settingsSchema>;
+
+function toSettings(data: unknown): SiteSettings {
+    const result = settingsSchema.safeParse(data ?? {});
+    if (result.success) return result.data;
+    console.error("Invalid public site settings; using profile defaults.");
+    return {};
+}
 
 type ProjectRow = Awaited<ReturnType<typeof listProjects>>[number];
 
 export function toCaseStudy(row: ProjectRow): Project {
     return {
-        ...(row.data as object),
+        ...caseStudyDataSchema.parse(row.data ?? {}),
         slug: row.slug,
         title: row.title,
         featured: row.featured,
-    } as Project;
+    };
 }
 
 export function toBuild(row: ProjectRow): EngineeringProject {
     return {
-        technologies: [],
-        flow: [],
-        categories: [],
-        ...(row.data as object),
+        ...engineeringDataSchema.parse(row.data ?? {}),
         slug: row.slug,
         title: row.title,
         featured: row.featured,
-        featuredOrder: row.featured_order,
+        featuredOrder: row.featured_order ?? 0,
         currentBuild: row.current_build,
-        verification: "verified",
+        verification: getProjectVerification(row.data),
         state: "published",
-    } as unknown as EngineeringProject;
+    };
 }
 
 export const projectsQuery = queryOptions({
@@ -103,7 +103,7 @@ export const skillsQuery = queryOptions({
 export const settingsQuery = queryOptions({
     queryKey: ["settings"],
     queryFn: async (): Promise<SiteSettings> => {
-        return (((await getSettings()) ?? {}) as unknown) as SiteSettings;
+        return toSettings(await getSettings());
     },
 });
 
@@ -120,7 +120,7 @@ export async function getHomeContent() {
     try {
         posts = await getAllArticles();
     } catch (error) {
-        if (error instanceof GitHubContentError && error.code !== "NOT_FOUND") {
+        if (error instanceof GitHubContentError) {
             console.warn("Failed to fetch posts for homepage:", error.message);
             posts = [];
         } else {
@@ -129,7 +129,10 @@ export async function getHomeContent() {
     }
 
     const [projectRows, experiences, settings] = await Promise.all([
-        listProjects(),
+        listProjects().catch(() => {
+            console.error("Homepage projects are temporarily unavailable.");
+            return [];
+        }),
         listExperiences(),
         getSettings(),
     ]);
@@ -153,6 +156,6 @@ export async function getHomeContent() {
                 : [],
         })),
 
-        settings: (settings ?? {}) as SiteSettings,
+        settings: toSettings(settings),
     };
 }

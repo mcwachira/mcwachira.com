@@ -10,7 +10,13 @@ export interface ParsedMarkdown {
 }
 
 export function parseMarkdown(markdown: string, format: ArticleFormat, filename?: string): ParsedMarkdown {
-    const { data, content } = matter(markdown);
+    // gray-matter also ships an eval-based JavaScript frontmatter engine.
+    const rejectExecutableFrontmatter = () => {
+        throw new Error("Executable frontmatter is not supported.");
+    };
+    const { data, content } = matter(markdown, {
+        engines: { javascript: rejectExecutableFrontmatter, js: rejectExecutableFrontmatter },
+    });
 
     // Transform frontmatter to match expected schema
     const transformed = transformFrontmatter(data, filename);
@@ -26,6 +32,11 @@ export function parseMarkdown(markdown: string, format: ArticleFormat, filename?
 
 function transformFrontmatter(data: Record<string, unknown>, filename?: string): Record<string, unknown> {
     const result = { ...data };
+
+    // YAML parses unquoted ISO dates into Date instances.
+    for (const key of ["date", "updatedAt"]) {
+        if (result[key] instanceof Date) result[key] = result[key].toISOString();
+    }
 
     // Derive slug from filename if not present
     if (!result.slug && filename) {
