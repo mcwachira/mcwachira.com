@@ -9,7 +9,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     try {
         articles = await getAllArticles();
     } catch (error) {
-        if (error instanceof GitHubContentError && error.code !== "NOT_FOUND") {
+        if (error instanceof GitHubContentError) {
             // Upstream error - log but don't fail the build; return empty array
             // Stale cache will be served on subsequent requests if available
             console.warn("Failed to fetch articles for sitemap:", error.message);
@@ -23,7 +23,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
 
     const projectUrls: MetadataRoute.Sitemap = projects.map((project) => ({
         url: `${baseUrl}/work/${project.slug}`,
-        lastModified: new Date(),
+        lastModified: project.updated_at ? new Date(project.updated_at) : undefined,
         changeFrequency: "monthly",
         priority: project.featured ? 0.8 : 0.6,
     }));
@@ -38,31 +38,26 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     const staticUrls: MetadataRoute.Sitemap = [
         {
             url: baseUrl,
-            lastModified: new Date(),
             changeFrequency: "weekly",
             priority: 1.0,
         },
         {
             url: `${baseUrl}/about`,
-            lastModified: new Date(),
             changeFrequency: "monthly",
             priority: 0.8,
         },
         {
             url: `${baseUrl}/work`,
-            lastModified: new Date(),
             changeFrequency: "weekly",
             priority: 0.9,
         },
         {
             url: `${baseUrl}/writing`,
-            lastModified: new Date(),
             changeFrequency: "weekly",
             priority: 0.9,
         },
         {
             url: `${baseUrl}/contact`,
-            lastModified: new Date(),
             changeFrequency: "monthly",
             priority: 0.7,
         },
