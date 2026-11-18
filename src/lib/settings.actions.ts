@@ -1,7 +1,7 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
-import { createClient } from "@/integrations/supabase/server";
+import { revalidatePath, updateTag } from "next/cache";
+import { getAdminClient } from "@/integrations/supabase/admin";
 import type { Json } from "@/integrations/supabase/types";
 
 type SiteSettingsInput = {
@@ -11,32 +11,6 @@ type SiteSettingsInput = {
     ogDescription: string;
 };
 
-async function getAdminClient() {
-    const supabase = await createClient();
-
-    const {
-        data: { user },
-        error: authError,
-    } = await supabase.auth.getUser();
-
-    if (authError || !user) {
-        throw new Error("Authentication required.");
-    }
-
-    const { data: isAdmin, error: roleError } = await supabase.rpc(
-        "has_role",
-        {
-            _user_id: user.id,
-            _role: "admin",
-        },
-    );
-
-    if (roleError || !isAdmin) {
-        throw new Error("Administrator access required.");
-    }
-
-    return supabase;
-}
 
 function validateSettings(input: SiteSettingsInput): SiteSettingsInput {
     if (!input || typeof input !== "object" || Array.isArray(input)) {
@@ -127,6 +101,7 @@ export async function updateSettings(input: SiteSettingsInput) {
         );
     }
 
+    updateTag("public-site-settings");
     revalidatePath("/admin/settings");
     revalidatePath("/");
 

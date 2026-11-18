@@ -19,6 +19,7 @@ type PostForm = Omit<PostInput, "id"> & {
 
 type Props = {
     initialPost?: PostForm;
+    publicUrl?: string;
 };
 
 const blankPost: PostForm = {
@@ -65,7 +66,7 @@ function slugify(value: string) {
         .replace(/^-|-$/g, "");
 }
 
-export default function PostEditor({ initialPost }: Props) {
+export default function PostEditor({ initialPost, publicUrl }: Props) {
     const router = useRouter();
     const isNew = !initialPost?.id;
 
@@ -115,8 +116,8 @@ export default function PostEditor({ initialPost }: Props) {
 
                 setMessage("Post saved successfully.");
 
-                if (isNew) {
-                    router.push(`/admin/posts/${result.id}`);
+                if (isNew || result.id !== form.id) {
+                    router.replace(`/admin/posts/${result.id}`);
                 }
 
                 router.refresh();
@@ -171,14 +172,14 @@ export default function PostEditor({ initialPost }: Props) {
                     </h1>
 
                     <p className="mt-1 text-sm text-muted-foreground">
-                        Create and manage your writing.
+                        Manage database posts. Public writing is loaded from the configured GitHub repository.
                     </p>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-3">
-                    {!isNew && form.status === "published" && (
+                    {!isNew && publicUrl && form.slug === initialPost?.slug && (
                         <Link
-                            href={`/writing/${form.slug}`}
+                            href={publicUrl}
                             target="_blank"
                             className="text-sm underline underline-offset-4"
                         >

@@ -1,6 +1,7 @@
 
 import Link from "next/link";
-import { createClient } from "@/integrations/supabase/server";
+import { getAdminClient } from "@/integrations/supabase/admin";
+import { getProjectVerification } from "@/lib/project-data";
 
 type ActivityItem = {
     id: string;
@@ -21,7 +22,7 @@ function formatDate(value: string | null) {
 }
 
 export default async function AdminDashboardPage() {
-    const supabase = await createClient();
+    const supabase = await getAdminClient(true);
 
     const [
         { data: projects, error: projectsError },
@@ -29,12 +30,12 @@ export default async function AdminDashboardPage() {
     ] = await Promise.all([
         supabase
             .from("projects")
-            .select("slug,title,kind,state,verification,updated_at")
+            .select("slug,title,kind,state,data,updated_at")
              .order("updated_at", { ascending: false }),
 
         supabase
             .from("posts")
-            .select("id,title,status,body,updated_at")
+            .select("slug,title,status,body,updated_at")
             .order("updated_at", { ascending: false }),
     ]);
 
@@ -46,7 +47,7 @@ export default async function AdminDashboardPage() {
         throw new Error(`Could not load posts: ${postsError.message}`);
     }
 
-    const projectRows = projects ?? [];
+    const projectRows = (projects ?? []).map(project => ({ ...project, verification: getProjectVerification(project.data) }));
     const postRows = posts ?? [];
 
     const publishedProjects = projectRows.filter(
@@ -80,12 +81,12 @@ export default async function AdminDashboardPage() {
         })),
 
         ...postRows.map((post) => ({
-            id: post.id,
+            id: post.slug,
             title: post.title,
             type: "Post" as const,
             status: post.status,
             updatedAt: post.updated_at,
-            href: `/admin/posts/${post.id}`,
+            href: `/admin/posts/${post.slug}`,
         })),
     ]
         .sort((a, b) => {
@@ -200,9 +201,9 @@ export default async function AdminDashboardPage() {
                             {postsWithoutBody.length > 0 && (
                                 <ul className="mt-3 space-y-2 border-l-2 pl-3">
                                     {postsWithoutBody.slice(0, 5).map((post) => (
-                                        <li key={post.id}>
+                                        <li key={post.slug}>
                                             <Link
-                                                href={`/admin/posts/${post.id}`}
+                                                href={`/admin/posts/${post.slug}`}
                                                 className="text-sm hover:underline"
                                             >
                                                 {post.title}
@@ -235,7 +236,7 @@ export default async function AdminDashboardPage() {
                         >
                             <p className="font-medium">Manage posts</p>
                             <p className="mt-1 text-sm text-muted-foreground">
-                                Write and publish articles.
+                                Manage stored article records.
                             </p>
                         </Link>
 

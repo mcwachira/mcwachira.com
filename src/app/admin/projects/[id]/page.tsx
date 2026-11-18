@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
-import { createClient } from "@/integrations/supabase/server";
+import { getAdminClient } from "@/integrations/supabase/admin";
 import ProjectEditor from "../project-editor";
+import { getProjectVerification } from "@/lib/project-data";
 
 type Props = {
     params: Promise<{ id: string }>;
@@ -8,13 +9,12 @@ type Props = {
 
 export default async function AdminProjectPage({ params }: Props) {
     const { id } = await params;
+    const supabase = await getAdminClient(true);
 
     // The editor handles new projects without a database lookup.
     if (id === "new") {
         return <ProjectEditor slug="new" initialProject={null} />;
     }
-
-    const supabase = await createClient();
 
     const { data: project, error } = await supabase
         .from("projects")
@@ -38,7 +38,7 @@ export default async function AdminProjectPage({ params }: Props) {
                 title: project.title,
                 kind: project.kind,
                 state: project.state,
-                verification: project.verification,
+                verification: getProjectVerification(project.data),
                 featured: project.featured,
                 featured_order: project.featured_order ?? 0,
                 current_build: project.current_build,

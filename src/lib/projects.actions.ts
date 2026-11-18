@@ -1,8 +1,9 @@
 "use server";
 
 import { revalidatePath, updateTag } from "next/cache";
-import { createClient } from "@/integrations/supabase/server";
+import { getAdminClient } from "@/integrations/supabase/admin";
 import type { Database, Json } from "@/integrations/supabase/types";
+import { caseStudyDataSchema, engineeringDataSchema, getProjectVerification } from "./project-data";
 
 type ProjectInsert =
     Database["public"]["Tables"]["projects"]["Insert"];
@@ -23,40 +24,14 @@ export type ProjectInput = {
     data: Json;
 };
 
-async function getAdminClient() {
-    const supabase = await createClient();
 
-    const {
-        data: { user },
-        error: authError,
-    } = await supabase.auth.getUser();
-
-    if (authError || !user) {
-        throw new Error("Authentication required.");
-    }
-
-    const { data: isAdmin, error: roleError } = await supabase.rpc(
-        "has_role",
-        {
-            _user_id: user.id,
-            _role: "admin",
-        },
-    );
-
-    if (roleError || !isAdmin) {
-        throw new Error("Administrator access required.");
-    }
-
-    return supabase;
-}
-
-function validateProject(input: ProjectInput): ProjectInput {
+function validateProject(input: ProjectInput) {
     if (!input || typeof input !== "object") {
         throw new Error("Invalid project data.");
     }
 
-    const title = input.title?.trim();
-    const slug = input.slug?.trim();
+    const title = typeof input.title === "string" ? input.title.trim() : "";
+    const slug = typeof input.slug === "string" ? input.slug.trim() : "";
 
     if (!title) {
         throw new Error("Project title is required.");
@@ -66,7 +41,7 @@ function validateProject(input: ProjectInput): ProjectInput {
         throw new Error("Project slug is required.");
     }
 
-    if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) {
+    if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) || slug.length > 180) {
         throw new Error(
             "Project slug must use lowercase letters, numbers and hyphens.",
         );
@@ -85,10 +60,13 @@ function validateProject(input: ProjectInput): ProjectInput {
     }
 
     if (
-        !Number.isFinite(input.sort_order) ||
-        !Number.isFinite(input.featured_order)
+        !Number.isSafeInteger(input.sort_order) ||
+        !Number.isSafeInteger(input.featured_order)
     ) {
         throw new Error("Project ordering values must be valid numbers.");
+    }
+    if (typeof input.featured !== "boolean" || typeof input.current_build !== "boolean") {
+        throw new Error("Invalid project flags.");
     }
 
     if (
@@ -103,6 +81,7 @@ function validateProject(input: ProjectInput): ProjectInput {
         ...input,
         title,
         slug,
+        data: (input.kind === "case-study" ? caseStudyDataSchema : engineeringDataSchema).parse(input.data),
     };
 }
 
@@ -123,18 +102,20 @@ export async function getProject(slug: string) {
         throw new Error(`Could not load project: ${error.message}`);
     }
 
-    return data;
+    return { ...data, verification: getProjectVerification(data.data) };
 }
 
 export async function saveProject(input: {
     slug?: string;
     project: ProjectInput;
 }) {
-    const project = validateProject(input.project);
+    const { verification, ...fields } = validateProject(input.project);
+    // The deployed schema stores project-specific fields in its existing JSON column.
+    const project = { ...fields, data: { ...fields.data, verification } };
     const supabase = await getAdminClient();
 
     if (input.slug) {
-        const updatePayload = project as ProjectUpdate;
+        const updatePayload: ProjectUpdate = project;
 
         const { data, error } = await supabase
             .from("projects")
@@ -160,7 +141,7 @@ export async function saveProject(input: {
         return { slug: data.slug };
     }
 
-    const insertPayload = project as ProjectInsert;
+    const insertPayload: ProjectInsert = project;
 
     const { data, error } = await supabase
         .from("projects")

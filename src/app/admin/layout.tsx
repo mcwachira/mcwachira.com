@@ -5,6 +5,12 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/integrations/supabase/server";
 import { signOutAdmin } from "./actions";
 
+export const metadata = {
+    title: "Administration",
+    robots: { index: false, follow: false },
+    alternates: { canonical: null },
+};
+
 const navigation = [
     { label: "Overview", href: "/admin" },
     { label: "Projects", href: "/admin/projects" },
@@ -77,7 +83,7 @@ async function AdminContent({
                 </div>
             </header>
 
-            <div className="mx-auto max-w-7xl px-6 py-6">
+            <main className="mx-auto max-w-7xl px-6 py-6">
                 <nav
                     aria-label="Admin navigation"
                     className="mb-8 flex flex-wrap gap-2 border-b pb-4"
@@ -104,7 +110,7 @@ async function AdminContent({
                 ) : (
                     children
                 )}
-            </div>
+            </main>
         </div>
     );
 }

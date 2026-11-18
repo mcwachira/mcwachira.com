@@ -7,14 +7,14 @@ import { useRouter } from "next/navigation";
 
 import { supabase } from "@/integrations/supabase/client";
 
-export default function AuthForm() {
+export default function AuthForm({ callbackError = false }: { callbackError?: boolean }) {
     const router = useRouter();
 
     const [mode, setMode] = useState<"in" | "up">("in");
     const [email, setEmail] = useState("");
     const [password, setPassword] = useState("");
     const [busy, setBusy] = useState(false);
-    const [msg, setMsg] = useState<string | null>(null);
+    const [msg, setMsg] = useState<string | null>(callbackError ? "Sign-in could not be completed. Please try signing in again." : null);
 
     useEffect(() => {
         let active = true;
@@ -45,6 +45,7 @@ export default function AuthForm() {
 
     async function submit(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
+        if (busy) return;
 
         setBusy(true);
         setMsg(null);
@@ -60,7 +61,7 @@ export default function AuthForm() {
                         email,
                         password,
                         options: {
-                            emailRedirectTo: `${window.location.origin}/admin`,
+                            emailRedirectTo: `${window.location.origin}/auth/callback`,
                         },
                     });
 
@@ -93,7 +94,7 @@ export default function AuthForm() {
             const { error } = await supabase.auth.signInWithOAuth({
                 provider: "google",
                 options: {
-                    redirectTo: `${window.location.origin}/auth`,
+                    redirectTo: `${window.location.origin}/auth/callback`,
                 },
             });
 

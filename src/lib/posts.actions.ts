@@ -1,8 +1,9 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { createClient } from "@/integrations/supabase/server";
+import { getAdminClient } from "@/integrations/supabase/admin";
 import type { Database } from "@/integrations/supabase/types";
+import { postMetadataPayload } from "@/lib/post-metadata";
 
 type PostInsert = Database["public"]["Tables"]["posts"]["Insert"];
 type PostUpdate = Database["public"]["Tables"]["posts"]["Update"];
@@ -22,32 +23,6 @@ export type PostInput = {
     seo_description: string;
 };
 
-async function getAdminClient() {
-    const supabase = await createClient();
-
-    const {
-        data: { user },
-        error: authError,
-    } = await supabase.auth.getUser();
-
-    if (authError || !user) {
-        throw new Error("Authentication required.");
-    }
-
-    const { data: isAdmin, error: roleError } = await supabase.rpc(
-        "has_role",
-        {
-            _user_id: user.id,
-            _role: "admin",
-        },
-    );
-
-    if (roleError || !isAdmin) {
-        throw new Error("Administrator access required.");
-    }
-
-    return supabase;
-}
 
 function calculateReadTime(body: string, suppliedReadTime: number) {
     if (Number.isFinite(suppliedReadTime) && suppliedReadTime > 0) {
@@ -88,7 +63,7 @@ export async function getPost(id: string) {
     const { data, error } = await supabase
         .from("posts")
         .select("*")
-        .eq("id", id)
+        .eq("slug", id)
         .maybeSingle();
 
     if (error) {
@@ -103,7 +78,8 @@ export async function savePost(input: {
     post: PostInput;
 }) {
     const supabase = await getAdminClient();
-    const payload = buildPostPayload(input.post);
+    const { tags, featured, ...fields } = buildPostPayload(input.post);
+    const payload = { ...fields, ...await postMetadataPayload(supabase, tags, featured) };
 
     if (!payload.title || !payload.slug) {
         throw new Error("Post title and slug are required.");
@@ -115,8 +91,8 @@ export async function savePost(input: {
         const { data, error } = await supabase
             .from("posts")
             .update(updatePayload)
-            .eq("id", input.id)
-            .select("id")
+            .eq("slug", input.id)
+            .select("slug")
             .single();
 
         if (error) {
@@ -132,7 +108,7 @@ export async function savePost(input: {
             revalidatePath(`/writing/${payload.slug}`);
         }
 
-        return { id: data.id };
+        return { id: data.slug };
     }
 
     const insertPayload = payload as PostInsert;
@@ -140,7 +116,7 @@ export async function savePost(input: {
     const { data, error } = await supabase
         .from("posts")
         .insert(insertPayload)
-        .select("id")
+        .select("slug")
         .single();
 
     if (error) {
@@ -151,7 +127,7 @@ export async function savePost(input: {
     revalidatePath("/admin/posts");
     revalidatePath("/writing");
 
-    return { id: data.id };
+    return { id: data.slug };
 }
 
 export async function deletePost(id: string) {
@@ -164,7 +140,7 @@ export async function deletePost(id: string) {
     const { error } = await supabase
         .from("posts")
         .delete()
-        .eq("id", id);
+        .eq("slug", id);
 
     if (error) {
         throw new Error(`Could not delete post: ${error.message}`);

@@ -1,15 +1,16 @@
 
 import Link from "next/link";
-import { createClient } from "@/integrations/supabase/server";
+import { getAdminClient } from "@/integrations/supabase/admin";
 import ProjectsClient from "./projects-client";
+import { getProjectVerification } from "@/lib/project-data";
 
 export default async function AdminProjectsPage() {
-    const supabase = await createClient();
+    const supabase = await getAdminClient(true);
 
     const { data: projects, error } = await supabase
         .from("projects")
         .select(
-            "slug,title,kind,state,verification,featured,featured_order,current_build",
+            "slug,title,kind,state,data,featured,featured_order,current_build",
         )
         .order("sort_order", { ascending: true });
 
@@ -37,7 +38,7 @@ export default async function AdminProjectsPage() {
                 </Link>
             </div>
 
-            <ProjectsClient projects={projects ?? []} />
+            <ProjectsClient projects={(projects ?? []).map(({ data, ...project }) => ({ ...project, verification: getProjectVerification(data) }))} />
         </div>
     );
 }

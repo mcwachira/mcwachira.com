@@ -1,16 +1,14 @@
 
 import Link from "next/link";
-import { createClient } from "@/integrations/supabase/server";
+import { getAdminClient } from "@/integrations/supabase/admin";
 import PostsClient from "./posts-client";
 
 export default async function AdminPostsPage() {
-    const supabase = await createClient();
+    const supabase = await getAdminClient(true);
 
     const { data: posts, error } = await supabase
         .from("posts")
-        .select(
-            "id, title, slug, category, status, published_at, body, featured",
-        )
+        .select("*")
         .order("published_at", {
             ascending: false,
             nullsFirst: true,
@@ -28,7 +26,7 @@ export default async function AdminPostsPage() {
                         Posts
                     </h1>
                     <p className="mt-1 text-sm text-muted-foreground">
-                        Write and manage articles published on your website.
+                        Manage stored posts. Public writing is published from the configured GitHub repository.
                     </p>
                 </div>
 
@@ -40,7 +38,7 @@ export default async function AdminPostsPage() {
                 </Link>
             </div>
 
-            <PostsClient posts={posts ?? []} />
+            <PostsClient posts={(posts ?? []).map(post => ({ ...post, id: post.slug, featured: post.featured ?? false }))} />
         </div>
     );
 }

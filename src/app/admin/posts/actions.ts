@@ -1,7 +1,8 @@
 "use server";
 
 import { revalidatePath, updateTag } from "next/cache";
-import { createClient } from "@/integrations/supabase/server";
+import { getAdminClient } from "@/integrations/supabase/admin";
+import { postMetadataPayload } from "@/lib/post-metadata";
 
 export type PostStatus =
     | "draft"
@@ -34,32 +35,6 @@ const allowedStatuses: PostStatus[] = [
     "archived",
 ];
 
-async function getAdminClient() {
-    const supabase = await createClient();
-
-    const {
-        data: { user },
-        error: authError,
-    } = await supabase.auth.getUser();
-
-    if (authError || !user) {
-        throw new Error("Authentication required.");
-    }
-
-    const { data: isAdmin, error: roleError } = await supabase.rpc(
-        "has_role",
-        {
-            _user_id: user.id,
-            _role: "admin",
-        },
-    );
-
-    if (roleError || !isAdmin) {
-        throw new Error("Administrator access required.");
-    }
-
-    return supabase;
-}
 
 function slugify(value: string) {
     return value
@@ -125,13 +100,14 @@ function revalidatePublicPosts() {
 
 export async function savePost(input: PostInput) {
     const supabase = await getAdminClient();
-    const payload = validatePost(input);
+    const { tags, featured, ...fields } = validatePost(input);
+    const payload = { ...fields, ...await postMetadataPayload(supabase, tags, featured) };
 
     if (input.id) {
         const { data: existingPost, error: lookupError } = await supabase
             .from("posts")
             .select("slug")
-            .eq("id", input.id)
+            .eq("slug", input.id)
             .maybeSingle();
 
         if (lookupError) {
@@ -147,8 +123,8 @@ export async function savePost(input: PostInput) {
         const { data, error } = await supabase
             .from("posts")
             .update(payload)
-            .eq("id", input.id)
-            .select("id, slug")
+            .eq("slug", input.id)
+            .select("slug")
             .maybeSingle();
 
         if (error) {
@@ -164,17 +140,17 @@ export async function savePost(input: PostInput) {
         updateTag(`public-post-${existingPost.slug}`);
         updateTag(`public-post-${data.slug}`);
 
-        revalidatePath(`/admin/posts/${data.id}`);
+        revalidatePath(`/admin/posts/${data.slug}`);
         revalidatePath(`/writing/${existingPost.slug}`);
         revalidatePath(`/writing/${data.slug}`);
 
-        return { id: data.id };
+        return { id: data.slug };
     }
 
     const { data, error } = await supabase
         .from("posts")
         .insert(payload)
-        .select("id, slug")
+        .select("slug")
         .single();
 
     if (error) {
@@ -186,7 +162,7 @@ export async function savePost(input: PostInput) {
 
     revalidatePath(`/writing/${data.slug}`);
 
-    return { id: data.id };
+    return { id: data.slug };
 }
 
 export async function deletePost(input: { id: string }) {
@@ -203,8 +179,8 @@ export async function deletePost(input: { id: string }) {
     const { data, error } = await supabase
         .from("posts")
         .delete()
-        .eq("id", input.id)
-        .select("id, slug")
+        .eq("slug", input.id)
+        .select("slug")
         .maybeSingle();
 
     if (error) {

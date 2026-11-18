@@ -1,36 +1,10 @@
 
 "use server";
 
-import { createClient } from "@/integrations/supabase/server";
+import { getAdminClient } from "@/integrations/supabase/admin";
 
 type MessageStatus = "new" | "read" | "replied" | "archived";
 
-async function getAdminClient() {
-    const supabase = await createClient();
-
-    const {
-        data: { user },
-        error: authError,
-    } = await supabase.auth.getUser();
-
-    if (authError || !user) {
-        throw new Error("Authentication required.");
-    }
-
-    const { data: isAdmin, error: roleError } = await supabase.rpc(
-        "has_role",
-        {
-            _user_id: user.id,
-            _role: "admin",
-        },
-    );
-
-    if (roleError || !isAdmin) {
-        throw new Error("Administrator access required.");
-    }
-
-    return supabase;
-}
 
 export async function listMessages() {
     const supabase = await getAdminClient();
@@ -76,7 +50,6 @@ export async function setMessageStatus(input: {
         .from("contact_messages")
         .update({
             status: input.status,
-            read: input.status !== "new",
         })
         .eq("id", input.id)
         .select("id")

@@ -1,8 +1,9 @@
 
 import { notFound } from "next/navigation";
-import { createClient } from "@/integrations/supabase/server";
+import { getAdminClient } from "@/integrations/supabase/admin";
 import PostEditor from "./post-editor";
 import type { PostStatus } from "../actions";
+import { getArticleBySlug, GitHubContentError } from "@/lib/writing";
 
 const validStatuses: PostStatus[] = [
     "draft",
@@ -23,17 +24,16 @@ export default async function AdminPostEditorPage({
     params: Promise<{ id: string }>;
 }) {
     const { id } = await params;
+    const supabase = await getAdminClient(true);
 
     if (id === "new") {
         return <PostEditor />;
     }
 
-    const supabase = await createClient();
-
     const { data: post, error } = await supabase
         .from("posts")
         .select("*")
-        .eq("id", id)
+        .eq("slug", id)
         .maybeSingle();
 
     if (error) {
@@ -43,11 +43,20 @@ export default async function AdminPostEditorPage({
     if (!post) {
         notFound();
     }
+    let publicUrl: string | undefined;
+    try {
+        const article = await getArticleBySlug(post.slug);
+        if (article) publicUrl = `/writing/${article.frontmatter.slug}`;
+    } catch (error) {
+        if (!(error instanceof GitHubContentError)) throw error;
+        console.error("Could not check the public article:", error.code);
+    }
 
     return (
         <PostEditor
+            publicUrl={publicUrl}
             initialPost={{
-                id: post.id,
+                id: post.slug,
                 title: post.title ?? "",
                 slug: post.slug ?? "",
                 excerpt: post.excerpt ?? "",

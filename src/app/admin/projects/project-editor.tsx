@@ -235,7 +235,7 @@ export default function ProjectEditor({
 
                 setMessage("Saved successfully.");
 
-                if (isNew) {
+                if (isNew || result.slug !== slug) {
                     router.replace(`/admin/projects/${result.slug}`);
                 } else {
                     router.refresh();

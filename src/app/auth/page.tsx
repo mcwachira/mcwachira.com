@@ -1,9 +1,11 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 
 import AuthForm from "./auth-form";
 
 export const metadata: Metadata = {
-    title: "Sign in — Charles Wachira",
+    title: "Sign in",
+    alternates: { canonical: null },
     description: "Private sign-in for managing the portfolio content.",
     robots: {
         index: false,
@@ -15,6 +17,14 @@ export const metadata: Metadata = {
     },
 };
 
-export default function AuthPage() {
-    return <AuthForm />;
+async function AuthContent({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
+    const query = await searchParams;
+    if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY) {
+        return <main className="shell py-16"><h1 className="fluid-section font-bold">Sign-in is currently unavailable.</h1><p className="mt-4">Please contact the site owner.</p></main>;
+    }
+    return <AuthForm callbackError={query.error === "callback"} />;
+}
+
+export default function AuthPage({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
+    return <Suspense fallback={<main className="shell py-16" role="status">Loading sign-in…</main>}><AuthContent searchParams={searchParams} /></Suspense>;
 }

@@ -1,5 +1,5 @@
 
-import { createClient } from "@/integrations/supabase/server";
+import { getAdminClient } from "@/integrations/supabase/admin";
 import SettingsClient from "./settings-client";
 import type { Json } from "@/integrations/supabase/types";
 
@@ -19,7 +19,7 @@ function getString(
 }
 
 export default async function AdminSettingsPage() {
-    const supabase = await createClient();
+    const supabase = await getAdminClient(true);
 
     const { data: row, error } = await supabase
         .from("site_settings")
