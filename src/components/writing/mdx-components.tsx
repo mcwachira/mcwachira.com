@@ -223,7 +223,7 @@ interface ExternalLinkProps {
 export function ExternalLink({ href, children }: ExternalLinkProps) {
     if (!hasValidMdxComponentProps("ExternalLink", { href })) return <ArticleContentFallback />;
 
-    const isExternal = href.startsWith("http") && !href.startsWith("https://mcwachira.com");
+    const isExternal = href.startsWith("http") && !href.startsWith("https://www.mcwachira.com");
     
     return (
         <a
@@ -276,7 +276,7 @@ export const mdxComponents = {
     ),
     a: (props: React.AnchorHTMLAttributes<HTMLAnchorElement>) => {
         const href = typeof props.href === "string" ? props.href : undefined;
-        const isExternal = href?.startsWith("http") && !href.startsWith("https://mcwachira.com");
+        const isExternal = href?.startsWith("http") && !href.startsWith("https://www.mcwachira.com");
         return (
             <a
                 {...props}
