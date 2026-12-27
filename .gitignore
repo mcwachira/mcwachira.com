@@ -45,3 +45,14 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# Local documentation and audit reports
+*.[mM][dD]
+!README.md
+!**/README.md
+
+# Local documentation and SQL scripts
+/docs/
+
+# Local audit artifacts
+/.audit/
