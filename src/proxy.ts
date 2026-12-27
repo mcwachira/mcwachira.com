@@ -9,7 +9,29 @@ export async function proxy(request: NextRequest) {
     const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
     if (!url || !key) return response;
 
+    // The modern publishable key is opaque rather than a JWT. Remove only
+    // the SDK's key-as-Bearer fallback while retaining a real session token.
+    const publicKeyFetch: typeof fetch = (input, init) => {
+        const headers = new Headers(
+            typeof Request !== "undefined" && input instanceof Request
+                ? input.headers
+                : undefined,
+        );
+        if (init?.headers) {
+            new Headers(init.headers).forEach((value, name) => headers.set(name, value));
+        }
+        if (
+            key.startsWith("sb_publishable_") &&
+            headers.get("Authorization") === `Bearer ${key}`
+        ) {
+            headers.delete("Authorization");
+        }
+        headers.set("apikey", key);
+        return fetch(input, { ...init, headers });
+    };
+
     const supabase = createServerClient<Database>(url, key, {
+        global: { fetch: publicKeyFetch },
         cookies: {
             getAll: () => request.cookies.getAll(),
             setAll(cookies, headers) {
@@ -20,7 +42,14 @@ export async function proxy(request: NextRequest) {
             },
         },
     });
-    await supabase.auth.getClaims();
+    const { data } = await supabase.auth.getClaims();
+    if (request.nextUrl.pathname.startsWith("/admin") && !data?.claims?.sub) {
+        const signIn = new URL("/auth", request.url);
+        signIn.searchParams.set("next", `${request.nextUrl.pathname}${request.nextUrl.search}`);
+        const redirect = NextResponse.redirect(signIn);
+        redirect.headers.set("Cache-Control", "private, no-store");
+        return redirect;
+    }
     response.headers.set("Cache-Control", "private, no-store");
     return response;
 }

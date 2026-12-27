@@ -26,13 +26,6 @@ function getSupabaseConfig() {
     return { url, publishableKey };
 }
 
-function isNewSupabaseApiKey(value: string): boolean {
-    return (
-        value.startsWith("sb_publishable_") ||
-        value.startsWith("sb_secret_")
-    );
-}
-
 function createSupabaseFetch(supabaseKey: string): typeof fetch {
     return (input, init) => {
         const headers = new Headers(
@@ -48,7 +41,7 @@ function createSupabaseFetch(supabaseKey: string): typeof fetch {
         }
 
         if (
-            isNewSupabaseApiKey(supabaseKey) &&
+            supabaseKey.startsWith("sb_publishable_") &&
             headers.get("Authorization") === `Bearer ${supabaseKey}`
         ) {
             headers.delete("Authorization");

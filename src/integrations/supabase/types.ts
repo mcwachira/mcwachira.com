@@ -25,6 +25,9 @@ export type Database = {
                     id: string
                     message: string
                     name: string
+                    notification_failure_code: string | null
+                    notification_provider_id: string | null
+                    notification_status: "pending" | "accepted" | "delayed" | "delivered" | "bounced" | "complained" | "failed" | "suppressed" | null
                     project_type: string | null
                     status: string
                     timeline: string | null
@@ -37,6 +40,9 @@ export type Database = {
                     id?: string
                     message: string
                     name: string
+                    notification_failure_code?: string | null
+                    notification_provider_id?: string | null
+                    notification_status?: "pending" | "accepted" | "delayed" | "delivered" | "bounced" | "complained" | "failed" | "suppressed" | null
                     project_type?: string | null
                     status?: string
                     timeline?: string | null
@@ -49,10 +55,155 @@ export type Database = {
                     id?: string
                     message?: string
                     name?: string
+                    notification_failure_code?: string | null
+                    notification_provider_id?: string | null
+                    notification_status?: "pending" | "accepted" | "delayed" | "delivered" | "bounced" | "complained" | "failed" | "suppressed" | null
                     project_type?: string | null
                     status?: string
                     timeline?: string | null
                 }
+                Relationships: []
+            }
+            contact_message_replies: {
+                Row: {
+                    accepted_at: string | null
+                    body: string
+                    contact_message_id: string
+                    created_at: string
+                    failure_code: string | null
+                    id: string
+                    idempotency_key: string
+                    provider_message_id: string | null
+                    provider_message_header_id: string | null
+                    recipient: string
+                    sent_by: string
+                    status: "pending" | "accepted" | "delayed" | "delivered" | "bounced" | "complained" | "failed" | "suppressed"
+                    subject: string
+                }
+                Insert: {
+                    accepted_at?: string | null
+                    body: string
+                    contact_message_id: string
+                    created_at?: string
+                    failure_code?: string | null
+                    id?: string
+                    idempotency_key: string
+                    provider_message_id?: string | null
+                    provider_message_header_id?: string | null
+                    recipient: string
+                    sent_by: string
+                    status?: "pending" | "accepted" | "delayed" | "delivered" | "bounced" | "complained" | "failed" | "suppressed"
+                    subject: string
+                }
+                Update: {
+                    accepted_at?: string | null
+                    body?: string
+                    contact_message_id?: string
+                    created_at?: string
+                    failure_code?: string | null
+                    id?: string
+                    idempotency_key?: string
+                    provider_message_id?: string | null
+                    provider_message_header_id?: string | null
+                    recipient?: string
+                    sent_by?: string
+                    status?: "pending" | "accepted" | "delayed" | "delivered" | "bounced" | "complained" | "failed" | "suppressed"
+                    subject?: string
+                }
+                Relationships: [
+                    {
+                        foreignKeyName: "contact_message_replies_contact_message_id_fkey"
+                        columns: ["contact_message_id"]
+                        isOneToOne: false
+                        referencedRelation: "contact_messages"
+                        referencedColumns: ["id"]
+                    },
+                ]
+            }
+            analytics_events: {
+                Row: {
+                    created_at: string
+                    content_slug: string | null
+                    content_type: "project" | "article" | null
+                    event_type: "page_view" | "outbound_click" | "contact_submit"
+                    id: string
+                    path: string
+                    referrer_domain: string | null
+                    session_id: string
+                    target_type: "github" | "live" | "external" | null
+                    visitor_id: string
+                }
+                Insert: {
+                    created_at?: string
+                    content_slug?: string | null
+                    content_type?: "project" | "article" | null
+                    event_type?: "page_view" | "outbound_click" | "contact_submit"
+                    id?: string
+                    path: string
+                    referrer_domain?: string | null
+                    session_id: string
+                    target_type?: "github" | "live" | "external" | null
+                    visitor_id: string
+                }
+                Update: {
+                    created_at?: string
+                    content_slug?: string | null
+                    content_type?: "project" | "article" | null
+                    event_type?: "page_view" | "outbound_click" | "contact_submit"
+                    id?: string
+                    path?: string
+                    referrer_domain?: string | null
+                    session_id?: string
+                    target_type?: "github" | "live" | "external" | null
+                    visitor_id?: string
+                }
+                Relationships: []
+            }
+            contact_message_inbound_replies: {
+                Row: {
+                    body: string
+                    contact_message_id: string
+                    created_at: string
+                    from_email: string
+                    id: string
+                    provider_email_id: string
+                    received_at: string
+                    subject: string
+                }
+                Insert: {
+                    body: string
+                    contact_message_id: string
+                    created_at?: string
+                    from_email: string
+                    id?: string
+                    provider_email_id: string
+                    received_at: string
+                    subject: string
+                }
+                Update: {
+                    body?: string
+                    contact_message_id?: string
+                    created_at?: string
+                    from_email?: string
+                    id?: string
+                    provider_email_id?: string
+                    received_at?: string
+                    subject?: string
+                }
+                Relationships: [
+                    {
+                        foreignKeyName: "contact_message_inbound_replies_contact_message_id_fkey"
+                        columns: ["contact_message_id"]
+                        isOneToOne: false
+                        referencedRelation: "contact_messages"
+                        referencedColumns: ["id"]
+                    },
+                ]
+            }
+            resend_webhook_events: {
+                Row: { event_type: string; processed_at: string; provider_email_id: string | null; svix_id: string }
+                Insert: { event_type: string; processed_at?: string; provider_email_id?: string | null; svix_id: string }
+                Update: { event_type?: string; processed_at?: string; provider_email_id?: string | null; svix_id?: string }
                 Relationships: []
             }
             experiences: {
