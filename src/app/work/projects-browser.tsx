@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import Image from "next/image";
 import Link from "next/link";
 
 import { ProjectVisual } from "@/components/project-visuals";
@@ -9,6 +10,7 @@ import {
     type Project,
     type EngineeringProject,
 } from "@/data/site";
+import { sortEngineeringProjects } from "@/lib/project-order";
 
 type Item = {
     slug: string;
@@ -23,6 +25,10 @@ type Item = {
     flow: string[];
     github?: string;
     live?: string;
+    image?: string;
+    imageAlt?: string;
+    accessNote?: string;
+    featuredOrder?: number;
 };
 
 function toCaseItems(projects: Project[]): Item[] {
@@ -62,6 +68,10 @@ function toBuildItems(builds: EngineeringProject[]): Item[] {
         flow: project.flow,
         github: project.github,
         live: project.live,
+        image: project.image,
+        imageAlt: project.imageAlt,
+        accessNote: project.accessNote,
+        featuredOrder: project.featuredOrder,
     }));
 }
 
@@ -109,8 +119,17 @@ export default function ProjectsBrowser({
         [caseProjects],
     );
 
-    const buildItems = useMemo(
-        () => toBuildItems(engineeringProjects),
+    const ecosystemItems = useMemo(
+        () => toBuildItems(sortEngineeringProjects(
+            engineeringProjects.filter((project) => (project.caseStudy?.relatedSlugs.length ?? 0) > 0),
+        )),
+        [engineeringProjects],
+    );
+
+    const publicBuildItems = useMemo(
+        () => toBuildItems(
+            engineeringProjects.filter((project) => (project.caseStudy?.relatedSlugs.length ?? 0) === 0),
+        ),
         [engineeringProjects],
     );
 
@@ -119,9 +138,14 @@ export default function ProjectsBrowser({
         [caseItems, filter, query],
     );
 
+    const ecosystem = useMemo(
+        () => ecosystemItems.filter((item) => matches(item, filter, query)),
+        [ecosystemItems, filter, query],
+    );
+
     const builds = useMemo(
-        () => buildItems.filter((item) => matches(item, filter, query)),
-        [buildItems, filter, query],
+        () => publicBuildItems.filter((item) => matches(item, filter, query)),
+        [publicBuildItems, filter, query],
     );
 
     const clearFilters = () => {
@@ -171,6 +195,13 @@ export default function ProjectsBrowser({
             </section>
 
             <Group
+                no="01"
+                heading="ZohoArmco Fiscalization Ecosystem"
+                note="Three completed enterprise client systems for fiscalization processing, controlled service communication and operations."
+                items={ecosystem}
+            />
+
+            <Group
                 no="02"
                 heading="Professional case studies"
                 note="From my CV — business context and outcomes are real engagements."
@@ -184,7 +215,7 @@ export default function ProjectsBrowser({
                 items={builds}
             />
 
-            {cases.length + builds.length === 0 && (
+            {cases.length + ecosystem.length + builds.length === 0 && (
                 <p className="shell py-16 text-muted-foreground">
                     Nothing matches that filter.{" "}
                     <button
@@ -243,12 +274,15 @@ function Group({
                             href={`/work/${project.slug}`}
                             className="block"
                         >
-                            <div className="transition-transform duration-300 group-hover:-translate-y-1">
-                                <ProjectVisual
-                                    flow={project.flow}
-                                    no={project.no}
-                                />
-                            </div>
+                            {project.image ? (
+                                <div className="relative aspect-[16/8] overflow-hidden border border-border bg-surface">
+                                    <Image src={project.image} alt={project.imageAlt ?? ""} fill sizes="(max-width: 768px) 100vw, 50vw" className="object-cover object-top transition-transform duration-300 group-hover:scale-[1.01]" />
+                                </div>
+                            ) : (
+                                <div className="transition-transform duration-300 group-hover:-translate-y-1">
+                                    <ProjectVisual flow={project.flow} no={project.no} />
+                                </div>
+                            )}
 
                             <div className="mt-4 flex items-baseline justify-between gap-4 border-t border-border pt-3">
                                 <span className="label">
@@ -296,12 +330,13 @@ function Group({
                                     href={project.live}
                                     target="_blank"
                                     rel="noreferrer"
-                                    className="border-b border-border pb-0.5 hover:border-foreground"
+                                    className="border-b border-accent pb-0.5 hover:border-foreground"
                                 >
-                                    Live demo ↗
+                                    {project.slug === "zoho-armco-dashboard" ? "View Live Application ↗" : "Live demo ↗"}
                                 </a>
                             )}
                         </div>
+                        {project.accessNote && <p className="mt-2 text-xs text-muted-foreground">{project.accessNote}</p>}
                     </article>
                 ))}
             </div>

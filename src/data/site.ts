@@ -430,6 +430,17 @@ export const nav = [
 export type Verification = "verified" | "needs-review";
 export type PublishState = "published" | "draft" | "archived";
 
+export type EngineeringCaseStudy = {
+    problem: string;
+    challenges: string[];
+    decisions: string[];
+    reliability: string[];
+    security: string[];
+    verification: string[];
+    outcomes: string[];
+    relatedSlugs: string[];
+};
+
 export type EngineeringProject = {
     slug: string;
     no: string;
@@ -441,12 +452,17 @@ export type EngineeringProject = {
     summary: string;
     detail?: string;
     features?: string[];
+    caseStudy?: EngineeringCaseStudy;
     technologies: string[];
     flow: string[];
     github: string;
     live?: string;
+    image?: string;
+    imageAlt?: string;
+    accessNote?: string;
     featured: boolean;
     featuredOrder: number;
+    sortOrder?: number;
     currentBuild: boolean;
     verification: Verification;
     state: PublishState;
@@ -746,6 +762,134 @@ export const engineeringProjects: EngineeringProject[] = [
         verification: "needs-review",
         state: "draft",
         span: "lg:col-span-6",
+    },
+];
+
+export const zohoArmcoProjects: EngineeringProject[] = [
+    {
+        slug: "zoho-armco-middleware",
+        no: "E11",
+        title: "ZohoArmco Middleware",
+        category: "Enterprise Integration / Backend Engineering / FinTech Infrastructure",
+        categories: ["Business Systems", "Full-Stack", "Client Work"],
+        statusLabel: "Completed · Production",
+        provenance: "Enterprise client project",
+        summary: "Node.js and TypeScript middleware coordinates Zoho Books invoice and credit note fiscalization through a Tremol fiscal control unit, with durable PostgreSQL queues, receipt and KRA eTIMS transmission evidence, recovery, reconciliation and Zoho Books writeback.",
+        detail: "The Middleware validates Zoho Books invoice and credit note requests, persists request and attempt lifecycle state in PostgreSQL, and schedules durable queue work for a configured Tremol fiscal control unit adapter. It records available fiscal receipt and KRA eTIMS transmission evidence, tracks Zoho Books writeback, and provides recovery, reconciliation and operational diagnostic paths. Active-request deduplication and serialized device execution reduce duplicate work within defined workflow states; uncertain physical outcomes still require evidence-based reconciliation. The owner confirms the delivered system is deployed and operational. Repository implementation and tests do not establish regulatory certification or individual production transaction outcomes.",
+        features: [
+            "Zoho OAuth integration and financial document mapping for Zoho Books invoices and credit notes",
+            "Durable PostgreSQL fiscalization queues with request and attempt lifecycle records",
+            "Tremol fiscal control unit execution through a configured ZFPLabServer adapter",
+            "Receipt identifiers, QR/verification references and KRA eTIMS transmission evidence with reconciliation and recovery workflows",
+            "Evidence-gated Zoho Books writeback with separate writeback recovery and retry processing",
+            "Pre-execution and execution diagnostics, operational incidents and recovery visibility",
+            "Documented Windows service deployment and structured application logging",
+            "Unit, PostgreSQL integration and fiscalization workflow regression tests",
+        ],
+        technologies: ["Node.js", "TypeScript", "Express 5", "PostgreSQL", "Prisma 7", "REST APIs", "OAuth 2.0", "Zoho Books API", "Tremol / ZFPLabServer", "Windows Services", "Vitest"],
+        flow: ["Zoho Books", "Gateway", "Middleware", "PostgreSQL queue", "Tremol fiscal unit", "Receipt evidence and writeback"],
+        github: "https://github.com/mcwachira/zoho-amarco-middleware-node",
+        featured: true,
+        featuredOrder: -3,
+        sortOrder: -3,
+        currentBuild: false,
+        verification: "verified",
+        state: "published",
+        span: "lg:col-span-7",
+        caseStudy: {
+            problem: "Financial documents originating in Zoho Books need to pass through a fiscal control unit while preserving operational state, receipt evidence, failure visibility and later synchronization to the accounting system.",
+            challenges: ["External API outcomes can be delayed or uncertain.", "Physical fiscal-device work must be coordinated across durable requests and attempts.", "Accounting data, queued work and separate CU receipt and KRA transmission evidence need a durable relationship.", "Failures need actionable diagnostics and controlled recovery or reconciliation."],
+            decisions: ["Persist fiscalization requests and attempts in PostgreSQL before processing.", "Keep device execution behind an adapter and durable queue workflow.", "Represent receipt evidence, KRA transmission evidence, reconciliation and Zoho writeback as distinct states."],
+            reliability: ["Durable request, attempt and queue-generation records", "Active-request deduplication and serialized device execution under defined workflow conditions", "Recovery and reconciliation paths for uncertain outcomes", "Bounded external requests and unit, integration and workflow regression coverage"],
+            security: ["Credentials and fiscal configuration remain in server environment settings.", "The production system has restricted access; this case study excludes live URLs, service addresses, tokens, customer documents and receipt identifiers."],
+            verification: ["Repository unit, PostgreSQL integration and workflow regression tests are documented.", "The owner confirms the delivered system is deployed and operational; no independent production transaction or fiscal-device operation was performed for this portfolio review."],
+            outcomes: ["Delivered a connected Zoho Books invoice and credit note fiscalization workflow with durable processing and device evidence.", "Receipt evidence, reconciliation, recovery and accounting writeback are represented as distinct operational states."],
+            relatedSlugs: ["zoho-armco-gateway", "zoho-armco-dashboard"],
+        },
+    },
+    {
+        slug: "zoho-armco-gateway",
+        no: "E12",
+        title: "ZohoArmco Gateway",
+        category: "API Infrastructure / Systems Integration / Backend Engineering",
+        categories: ["Business Systems", "Full-Stack", "Client Work"],
+        statusLabel: "Completed · Production",
+        provenance: "Enterprise client project",
+        summary: "A focused Node.js HTTP gateway validates and routes Zoho Books submissions and Dashboard service requests to Middleware through explicit route, method and service-credential boundaries.",
+        detail: "The Gateway is a controlled HTTP communication layer between Zoho Books or the Dashboard backend and Middleware. It validates request shapes, applies explicit route and HTTP method rules, forwards service requests with the applicable service credentials, propagates correlation identifiers, bounds upstream waits and returns explicit error outcomes. Fiscalization rules, persistence and device protocol handling remain in Middleware; the Gateway is not a general-purpose API gateway.",
+        features: [
+            "Validated Zoho Books button-submission forwarding",
+            "Fixed route and HTTP method allowlists for Dashboard reads and selected operations",
+            "Service-to-service credential handling for supported Dashboard reads and operational routes",
+            "Correlation identifier forwarding and bounded upstream timeouts",
+            "Explicit upstream error and unavailable-service responses",
+            "Route and method contract tests maintained with the integration implementation",
+        ],
+        technologies: ["Node.js", "JavaScript", "HTTP / REST APIs", "Node.js crypto", "TypeScript declarations"],
+        flow: ["Zoho Books or Dashboard", "Request validation", "Route allowlist", "Credential boundary", "Middleware"],
+        github: "https://github.com/mcwachira/zoho-armco-gateway",
+        featured: true,
+        featuredOrder: -2,
+        sortOrder: -2,
+        currentBuild: false,
+        verification: "verified",
+        state: "published",
+        span: "lg:col-span-5",
+        caseStudy: {
+            problem: "External and Dashboard traffic needs a controlled path to Middleware without exposing internal fiscalization services directly or duplicating fiscal logic at the edge.",
+            challenges: ["Different callers need different route and authorization boundaries.", "The gateway must constrain methods, paths and forwarded credentials.", "Upstream timeouts and errors need to be communicated without claiming that a fiscal operation completed."],
+            decisions: ["Use explicit route and method allowlists rather than a broad proxy.", "Keep separate service credentials for the Dashboard read and selected operational paths.", "Keep fiscal workflow, database and device responsibilities inside Middleware."],
+            reliability: ["Bound upstream request timeouts", "Route-specific validation and error handling", "Regression coverage for Dashboard and document-detail routes"],
+            security: ["The production system has restricted access. The public case study describes the service boundary without publishing deployment addresses, credentials or operational endpoints."],
+            verification: ["Repository route and method rules, request validation, service credential forwarding, correlation handling, timeout behavior and error mapping were reviewed.", "The owner confirms the delivered system is deployed and operational; no independent production access was performed for this portfolio review."],
+            outcomes: ["Delivered a dedicated HTTP boundary that routes validated Zoho Books and Dashboard requests to the fiscalization Middleware.", "Routing and communication concerns remain separate from fiscal workflow and device logic."],
+            relatedSlugs: ["zoho-armco-middleware", "zoho-armco-dashboard"],
+        },
+    },
+    {
+        slug: "zoho-armco-dashboard",
+        no: "E13",
+        title: "ZohoArmco Dashboard",
+        category: "Full-Stack Engineering / Operational Monitoring / Financial Systems",
+        categories: ["Business Systems", "Full-Stack", "Client Work"],
+        statusLabel: "Completed · Production",
+        provenance: "Enterprise client project",
+        summary: "A React and TypeScript operations dashboard brings Zoho Books documents, fiscalization work and operational evidence into one interface through same-origin server routes that communicate with the ZohoArmco Gateway and Middleware.",
+        detail: "The Dashboard repository implements an operational overview, invoice and credit note registers and full document detail views, fiscalization workspace, durable-queue view, pending operations, request and attempt history, and pre-execution and execution failure diagnostics. It also provides Zoho Books writeback monitoring, receipt evidence and reconciliation views, manual-review cases, operational incidents, derived system events, service and fiscal-device health projections, and canonical document navigation. Browser calls go through same-origin server routes with authentication and server-held service credentials before reaching the Gateway and Middleware. These are repository-verified UI and API contracts. The owner confirms the deployed system is operational; repository review does not independently verify production connectivity or live data.",
+        features: [
+            "Operational overview, invoice and credit note registers, and full document detail views",
+            "Fiscalization workspace, durable fiscalization queue view, pending operations and request/attempt history",
+            "Pre-execution and execution failure diagnostics with evidence-aware status presentation",
+            "Zoho Books writeback monitoring, receipt evidence, reconciliation and manual-review views",
+            "Operational incident history, derived system events, service and fiscal-device health projections",
+            "Canonical Zoho document navigation across registers, details and search",
+            "Same-origin authenticated server API and server-held service credentials for Gateway communication",
+            "Responsive React application with role-aware access configuration and Vitest/Testing Library coverage",
+        ],
+        technologies: ["React 19", "TypeScript", "Vite 8", "React Router", "TanStack Query", "Zod", "Recharts", "Tailwind CSS 4", "Vercel", "Vitest"],
+        flow: ["Dashboard browser", "Same-origin API and auth", "Gateway", "Middleware APIs", "Operational records"],
+        github: "https://github.com/mcwachira/zoho-armco-dashboard",
+        live: "https://zoho-armco-dashboard.vercel.app",
+        image: "/images/projects/zoho-armco/dashboard-overview.webp",
+        imageAlt: "ZohoArmco Dashboard interface showing fiscalization operations, document monitoring and system navigation; live operational diagnostics are redacted.",
+        accessNote: "Completed production application — authorized access required.",
+        featured: true,
+        featuredOrder: -1,
+        sortOrder: -1,
+        currentBuild: false,
+        verification: "verified",
+        state: "published",
+        span: "lg:col-span-12",
+        caseStudy: {
+            problem: "Finance and operations users need a clear view of document processing and service state without exposing Middleware credentials to the browser or coupling the interface directly to internal services.",
+            challenges: ["The browser must not hold service credentials used by backend integrations.", "Invoice and credit note state, queue activity, receipt evidence and writeback outcomes must remain distinguishable.", "Operational views must show persisted evidence and unavailable/error states without implying unsupported outcomes."],
+            decisions: ["Route data requests through authenticated same-origin server API functions.", "Keep service credentials server-side and communicate through the Gateway.", "Use validated response contracts and preserve unavailable, stale, error and empty states."],
+            reliability: ["Repository tests cover dashboard views, API contracts, navigation and evidence projections.", "Operational pages read Middleware-provided records and distinguish persisted operations from retry eligibility.", "Live deployment reachability and authenticated production data were not independently verified."],
+            security: ["Authentication and server-held credentials form the Dashboard-to-Gateway boundary.", "The production application requires authorized access. The public preview contains no customer data or operational endpoints."],
+            verification: ["Current Dashboard routes, response schemas, Middleware dashboard contracts and repository tests were reviewed.", "The owner confirms the deployed system is operational; repository review does not independently verify production connectivity or live data."],
+            outcomes: ["Operators can navigate from document registers and search to canonical document detail and inspect related fiscalization and operational evidence.", "The Dashboard separates browser presentation, same-origin server API, service credentials, Gateway routing and Middleware fiscal workflow."],
+            relatedSlugs: ["zoho-armco-middleware", "zoho-armco-gateway"],
+        },
     },
 ];
 

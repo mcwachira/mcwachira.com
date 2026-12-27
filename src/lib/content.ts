@@ -47,6 +47,7 @@ export function toBuild(row: ProjectRow): EngineeringProject {
         title: row.title,
         featured: row.featured,
         featuredOrder: row.featured_order ?? 0,
+        sortOrder: row.sort_order,
         currentBuild: row.current_build,
         verification: getProjectVerification(row.data),
         state: "published",

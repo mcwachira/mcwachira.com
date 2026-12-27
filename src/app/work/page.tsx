@@ -10,14 +10,14 @@ export const metadata: Metadata = {
     description:
         "Professional case studies in CRM architecture and business systems, plus engineering work built in public on GitHub.",
     alternates: {
-        canonical: "https://mcwachira.com/work",
+        canonical: "https://www.mcwachira.com/work",
     },
     openGraph: {
         title: "Software Engineering and Automation Work",
         description:
             "Professional case studies in CRM architecture and business systems, plus engineering work built in public on GitHub.",
         type: "website",
-        url: "https://mcwachira.com/work",
+        url: "https://www.mcwachira.com/work",
     },
     twitter: {
         card: "summary_large_image",

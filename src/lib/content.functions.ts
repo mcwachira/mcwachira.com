@@ -3,7 +3,7 @@ import "server-only";
 import { createClient } from "@supabase/supabase-js";
 import { cacheLife, cacheTag } from "next/cache";
 import type { Database } from "@/integrations/supabase/types";
-import { experience, skills } from "@/data/site";
+import { experience, skills, projects, publishedEngineering, zohoArmcoProjects } from "@/data/site";
 
 const fallbackExperiences = experience.map(({ start, end, ...item }, index) => ({
     ...item, id: `profile-${index}`, start_label: start, end_label: end, sort_order: index,
@@ -11,6 +11,31 @@ const fallbackExperiences = experience.map(({ start, end, ...item }, index) => (
 const fallbackSkills = skills.flatMap(group => group.items.map((item, index) => ({
     ...item, id: `${group.group}-${index}`, category: group.group, sort_order: index,
 })));
+
+type ProjectRow = Database["public"]["Tables"]["projects"]["Row"];
+
+function repositoryProjectFallback(): ProjectRow[] {
+    const caseRows = projects.map((project, index) => {
+        const { slug, title, featured, ...data } = project;
+        return {
+            slug, title, kind: "case-study", data, featured,
+            featured_order: index + 1, current_build: false,
+            sort_order: index + 1, state: "published",
+            created_at: "", updated_at: "",
+        } satisfies ProjectRow;
+    });
+    const engineeringRows = [...publishedEngineering, ...zohoArmcoProjects].map((project, index) => {
+        const { slug, title, featured, featuredOrder, sortOrder, currentBuild, state, ...data } = project;
+        return {
+            slug, title, kind: "engineering", data: { ...data, verification: project.verification }, featured,
+            featured_order: featuredOrder, current_build: currentBuild,
+            sort_order: sortOrder ?? projects.length + index + 1, state,
+            created_at: "", updated_at: "",
+        } satisfies ProjectRow;
+    });
+    return [...caseRows, ...engineeringRows]
+        .sort((a, b) => a.sort_order - b.sort_order || a.slug.localeCompare(b.slug));
+}
 
 function publicClient() {
     const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -34,10 +59,14 @@ export async function listProjects() {
     cacheLife("hours");
     cacheTag("public-projects");
     const client = publicClient();
-    if (!client) return [];
+    // Repository content is a development/preview fallback only. A configured
+    // database remains authoritative even when it intentionally returns none.
+    if (!client) return repositoryProjectFallback();
     const { data, error } = await client.from("projects")
         .select("slug, kind, title, data, featured, featured_order, current_build, sort_order, updated_at")
-        .eq("state", "published").order("sort_order");
+        .eq("state", "published")
+        .order("sort_order", { ascending: true })
+        .order("slug", { ascending: true });
     if (error) throw new Error(`Projects query failed: ${error.message}`);
     return data;
 }

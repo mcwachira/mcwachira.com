@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Image from "next/image";
 import Link from "next/link";
 import { cache } from "react";
 
@@ -7,6 +8,7 @@ import { formatDate } from "@/lib/format";
 import { Page, SectionHead, Band } from "@/components/page-layout";
 import { ProjectVisual, FlowDiagram } from "@/components/project-visuals";
 import { HeroScene } from "@/components/hero-scene";
+import { sortEngineeringProjects } from "@/lib/project-order";
 
 import {
   profile,
@@ -19,10 +21,10 @@ import {
 } from "@/data/site";
 
 const defaultTitle =
-    "Charles Wachira | Software Engineer & Automation Specialist";
+    "Charles Wachira | Software Engineer & Technical Lead";
 
 const defaultDescription =
-    "Software engineer, full-stack developer and automation specialist with 7+ years building applications, backend systems, CRM architecture and integrations.";
+    "Charles Wachira is a software engineer and technical lead based in Nairobi, Kenya, specializing in full-stack software, Zoho CRM, business automation and API integrations.";
 
 /**
  * Load homepage data on the server.
@@ -57,14 +59,14 @@ export async function generateMetadata(): Promise<Metadata> {
     description,
 
     alternates: {
-      canonical: "https://mcwachira.com/",
+      canonical: "https://www.mcwachira.com/",
     },
 
     openGraph: {
       title: ogTitle,
       description: ogDescription,
       type: "profile",
-      url: "https://mcwachira.com/",
+      url: "https://www.mcwachira.com/",
       siteName: "Charles Wachira",
     },
 
@@ -81,6 +83,8 @@ export default async function Home() {
 
   const featured = projects.cases.filter((project) => project.featured);
   const publishedEngineering = projects.builds;
+  const ecosystemProjects = sortEngineeringProjects(publishedEngineering
+      .filter((project) => project.caseStudy?.relatedSlugs.length));
 
   const metricList = settings?.metrics?.length
       ? settings.metrics
@@ -93,10 +97,11 @@ export default async function Home() {
   const personData = {
     "@context": "https://schema.org",
     "@type": "Person",
+    "@id": "https://www.mcwachira.com/#person",
     name: profile.name,
     jobTitle: "Software Engineer, Full-Stack Developer, Automation Specialist and Zoho CRM Technical Lead",
     email: `mailto:${profile.email}`,
-    url: "https://mcwachira.com",
+    url: "https://www.mcwachira.com",
     address: {
       "@type": "PostalAddress",
       addressLocality: "Nairobi",
@@ -109,8 +114,10 @@ export default async function Home() {
   const websiteData = {
     "@context": "https://schema.org",
     "@type": "WebSite",
+    "@id": "https://www.mcwachira.com/#website",
     name: "Charles Wachira",
-    url: "https://mcwachira.com",
+    url: "https://www.mcwachira.com",
+    publisher: { "@id": "https://www.mcwachira.com/#person" },
   };
 
   return (
@@ -139,10 +146,10 @@ export default async function Home() {
               <div className="relative col-span-2 min-w-0 md:col-span-6 lg:col-span-8 rise">
                 <p className="label">01 / Profile — Based in Nairobi</p>
 
-                <h1 className="fluid-display mt-5 min-w-0 max-w-[16ch] text-balance font-bold leading-[0.94] tracking-[-0.055em] sm:max-w-[18ch] sm:leading-[0.96] lg:max-w-none lg:leading-[0.98]">
+                <h1 className="fluid-display mt-5 min-w-0 max-w-[16ch] text-balance font-bold leading-[0.94] tracking-[-0.055em] sm:max-w-[18ch] sm:leading-[0.96] lg:max-w-none lg:text-[clamp(3.75rem,5.25vw,7rem)] lg:leading-[0.98]">
                   <span className="block">Software engineer</span>
                   <span className="block">building applications,</span>
-                  <span className="block">
+                  <span className="mt-[0.18em] block">
                     <span className="inline-block bg-accent px-[0.1em] py-[0.01em] leading-none text-accent-foreground">
                       integrations
                     </span>
@@ -309,9 +316,43 @@ export default async function Home() {
             <SectionHead
                 no="03"
                 title="Selected Work"
-                lead="Systems delivered across real estate, construction, hospitality and NGO operations. Each entry opens a full case study."
+                lead="Completed enterprise systems and professional case studies across financial operations, real estate, construction, hospitality and NGO operations."
                 meta={["2018—2026", "Nairobi / Remote"]}
             />
+
+            {ecosystemProjects.length > 0 && (
+                <section className="mb-12 border-y border-border" aria-labelledby="home-zohoarmco-heading">
+                  <div className="grid12 border-b border-border py-5">
+                    <h2 id="home-zohoarmco-heading" className="col-span-2 font-display text-2xl font-bold md:col-span-8">ZohoArmco Fiscalization Ecosystem</h2>
+                    <p className="col-span-2 mt-2 text-sm text-muted-foreground md:col-span-4 md:mt-0 md:self-end">Three completed enterprise systems for fiscal processing, controlled service communication and operations.</p>
+                  </div>
+                  <ul className="grid gap-0 md:grid-cols-3">
+                    {ecosystemProjects.map((project) => (
+                      <li key={project.slug} className="min-w-0 border-b border-border p-4 md:border-b-0 md:border-r last:border-0">
+                        <Link href={`/work/${project.slug}`} className="group block focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent">
+                          {project.image ? (
+                            <div className="relative aspect-[16/8] overflow-hidden border border-border bg-surface">
+                              <Image src={project.image} alt={project.imageAlt ?? ""} fill sizes="(max-width: 768px) 100vw, 33vw" className="object-cover object-top" />
+                            </div>
+                          ) : (
+                            <div className="overflow-hidden"><div className="transition-transform duration-300 group-hover:-translate-y-1"><ProjectVisual flow={project.flow} no={project.no} /></div></div>
+                          )}
+                          <p className="mt-4 flex flex-wrap items-baseline justify-between gap-2 border-t border-border pt-3"><span className="label">{project.category}</span><span className="label text-foreground">{project.statusLabel}</span></p>
+                          <h3 className="mt-2 font-display text-xl font-bold group-hover:text-muted-foreground">{project.title}</h3>
+                          <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{project.summary}</p>
+                          <span className="mt-4 inline-block border-b border-accent pb-0.5 font-mono text-xs uppercase tracking-[0.12em]">View case study →</span>
+                        </Link>
+                        {project.live && (
+                          <div className="mt-3">
+                            <a href={project.live} target="_blank" rel="noopener noreferrer" className="border-b border-accent pb-0.5 font-mono text-xs uppercase tracking-[0.1em]">View Live Application ↗</a>
+                            {project.accessNote && <p className="mt-2 text-xs text-muted-foreground">{project.accessNote}</p>}
+                          </div>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+            )}
 
             <div className="grid12">
               {featured.length === 0 && <p className="col-span-full text-muted-foreground">Selected case studies are currently unavailable. You can contact me to discuss my work.</p>}
@@ -372,15 +413,15 @@ export default async function Home() {
                 title="Built in Public"
                 lead="What I'm building now, on GitHub. Kept separate from client work and labelled honestly — current builds are current builds."
                 meta={[
-                  `${publishedEngineering.length} repositories`,
+                  `${publishedEngineering.length} engineering projects`,
                   "github.com/mcwachira",
                 ]}
             />
 
             <ul className="border-t border-border">
-              {!publishedEngineering.some(project => project.featured) && <li className="py-5 text-muted-foreground">Explore my GitHub profile for current engineering work.</li>}
+              {!publishedEngineering.some(project => project.featured && !project.caseStudy) && <li className="py-5 text-muted-foreground">Explore my GitHub profile for current engineering work.</li>}
               {publishedEngineering
-                  .filter((project) => project.featured)
+                  .filter((project) => project.featured && !project.caseStudy)
                   .sort((a, b) => a.featuredOrder - b.featuredOrder)
                   .map((project) => (
                       <li
