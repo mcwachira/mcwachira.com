@@ -39,7 +39,7 @@ async function assertMetadataAndStructuredData(frontmatter, expectedTitle, expec
     assert.ok(fields.title.trim().length > 0);
     assert.ok(fields.description.trim().length > 0);
   }
-  assert.equal(metadata.alternates.canonical, 'https://mcwachira.com/writing/useful-article');
+  assert.equal(metadata.alternates.canonical, 'https://www.mcwachira.com/writing/useful-article');
   const page = await route.default(props);
   const structuredScript = page.props.children.find(child => child.type === 'script');
   const data = JSON.parse(structuredScript.props.dangerouslySetInnerHTML.__html);

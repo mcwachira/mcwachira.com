@@ -195,10 +195,10 @@ try {
       const response=await fetch(base+path);
       const html=await response.text();
       check(`${path} security headers`,response.headers.get('x-content-type-options')==='nosniff'&&response.headers.get('x-frame-options')==='DENY');
-      check(`${path} canonical and metadata`,html.includes(`https://mcwachira.com${path==='/'?'/':path}`)&&html.includes('property="og:title"')&&html.includes('name="description"'));
+      check(`${path} canonical and metadata`,html.includes(`https://www.mcwachira.com${path==='/'?'/':path}`)&&html.includes('property="og:title"')&&html.includes('name="description"'));
     }
     const robots=await fetch(base+'/robots.txt').then(r=>r.text());
-    check('robots references sitemap and blocks admin',robots.includes('Disallow: /admin')&&robots.includes('Sitemap: https://mcwachira.com/sitemap.xml'));
+    check('robots references sitemap and blocks admin',robots.includes('Disallow: /admin')&&robots.includes('Sitemap: https://www.mcwachira.com/sitemap.xml'));
     const sitemap=await fetch(base+'/sitemap.xml').then(r=>r.text());
     check('Sitemap contains public project routes only',!sitemap.includes('/admin')&&!sitemap.includes('/auth')&&projectPaths.every(p=>sitemap.includes(p)));
     const imageResponse=await fetch(base+'/opengraph-image');

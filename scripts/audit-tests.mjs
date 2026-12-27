@@ -1,6 +1,7 @@
 // Run with node --test scripts/audit-tests.mjs. No production services are called.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { loader } from './test-loader.mjs';
 
 const markdown = (extra = '', body = '## Details\n\nA useful article.\n\n- First\n- Second\n\n[Docs](https://example.com)\n\n```js\nconst answer = 42;\n```') => `---\ntitle: Test article\nslug: canonical-slug\ndescription: Test description\ndate: 2026-11-01\npublished: true\n${extra}\n---\n${body}`;
@@ -78,6 +79,60 @@ test('project optional arrays default safely and unsafe URLs fail validation', (
   assert.deepEqual(caseStudyDataSchema.parse({}).technologies, []);
   assert.deepEqual(engineeringDataSchema.parse({}).categories, []);
   assert.throws(() => engineeringDataSchema.parse({ github: 'javascript:alert(1)' }));
+  assert.equal(engineeringDataSchema.parse({ image: '/images/projects/demo.webp', imageAlt: 'Dashboard preview' }).image, '/images/projects/demo.webp');
+  assert.throws(() => engineeringDataSchema.parse({ image: 'https://example.com/demo.webp' }));
+  assert.throws(() => engineeringDataSchema.parse({ image: '/images/../secret.webp' }));
+});
+test('ZohoArmco enterprise projects and publication SQL stay complete and synchronized', () => {
+  const { zohoArmcoProjects } = loader()('src/data/site.ts');
+  const expectedSlugs = [
+    'zoho-armco-middleware',
+    'zoho-armco-gateway',
+    'zoho-armco-dashboard',
+  ];
+  assert.deepEqual(zohoArmcoProjects.map(project => project.slug), expectedSlugs);
+  for (const project of zohoArmcoProjects) {
+    assert.equal(project.statusLabel, 'Completed · Production');
+    assert.equal(project.provenance, 'Enterprise client project');
+    assert.equal(project.state, 'published');
+    assert.equal(project.featured, true);
+    assert.equal(project.currentBuild, false);
+    assert.equal(project.verification, 'verified');
+    assert.deepEqual(project.categories, ['Business Systems', 'Full-Stack', 'Client Work']);
+    const expectedOrder = expectedSlugs.indexOf(project.slug) - 3;
+    assert.equal(project.featuredOrder, expectedOrder);
+    assert.equal(project.sortOrder, expectedOrder);
+    assert.equal(project.caseStudy.relatedSlugs.length, 2);
+    assert.deepEqual([...project.caseStudy.relatedSlugs].sort(), expectedSlugs.filter(slug => slug !== project.slug).sort());
+  }
+
+  const sql = readFileSync(new URL('../docs/supabase/zoho-armco-projects.sql', import.meta.url), 'utf8');
+  const rows = sql.split(/\r?\n/).filter(line => /^\s+\('zoho-armco-.*', 'engineering', 'published',/.test(line)).map(line => {
+    const match = line.match(/^\s+\('([^']+)', '([^']+)', 'engineering', 'published', (true|false), (-?\d+), (true|false), (-?\d+), '((?:[^']|'')*)'::jsonb\),?$/);
+    assert.ok(match, `Could not parse SQL row: ${line.slice(0, 80)}`);
+    return {
+      slug: match[1],
+      title: match[2],
+      featured: match[3] === 'true',
+      featuredOrder: Number(match[4]),
+      currentBuild: match[5] === 'true',
+      sortOrder: Number(match[6]),
+      data: JSON.parse(match[7].replace(/''/g, "'")),
+    };
+  });
+  const sourceRows = zohoArmcoProjects.map((project) => {
+    const { slug, title, featured, featuredOrder, sortOrder, currentBuild, state, ...data } = project;
+    assert.equal(state, 'published');
+    return { slug, title, featured, featuredOrder, currentBuild, sortOrder, data };
+  });
+  assert.deepEqual(rows, sourceRows);
+
+  const dashboard = zohoArmcoProjects.find(project => project.slug === 'zoho-armco-dashboard');
+  assert.equal(dashboard.live, 'https://zoho-armco-dashboard.vercel.app');
+  assert.equal(dashboard.image, '/images/projects/zoho-armco/dashboard-overview.webp');
+  assert.equal(dashboard.imageAlt, 'ZohoArmco Dashboard interface showing fiscalization operations, document monitoring and system navigation; live operational diagnostics are redacted.');
+  assert.equal(dashboard.accessNote, 'Completed production application — authorized access required.');
+  assert.match(sql, /coalesce\(public\.projects\.data, '\{\}'::jsonb\) \|\| excluded\.data/);
 });
 test('rate limiter blocks requests and expires the window', () => {
   const { consumeRateLimit } = loader()('src/lib/rate-limit.ts');
@@ -190,16 +245,31 @@ for (const file of ['src/app/admin/page.tsx','src/app/admin/projects/page.tsx','
     await assert.rejects(api.default({params:Promise.resolve({id:'new'})}),/Administrator access required/);
   });
 }
-test('public content without Supabase uses profile fallbacks and exposes no static project drafts', async () => {
-  const previous = process.env.NEXT_PUBLIC_SUPABASE_URL;
+test('public content without Supabase uses verified repository projects and profile fallbacks without static drafts', async () => {
+  const previous = Object.fromEntries(['NEXT_PUBLIC_SUPABASE_URL','NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY'].map(key=>[key,process.env[key]]));
   delete process.env.NEXT_PUBLIC_SUPABASE_URL;
+  delete process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
   try {
     const api=loader()('src/lib/content.functions.ts');
-    assert.deepEqual(await api.listProjects(),[]);
+    const rows=await api.listProjects();
+    assert.ok(rows.some(project=>project.slug==='zoho-armco-middleware'));
+    assert.ok(rows.some(project=>project.slug==='zoho-armco-gateway'));
+    assert.ok(rows.some(project=>project.slug==='zoho-armco-dashboard'));
+    assert.ok(!rows.some(project=>project.slug==='swift-invoice'||project.slug==='campaign-fiti'));
     assert.ok((await api.listExperiences()).length>0);
     assert.ok((await api.listSkills()).length>0);
     assert.equal(await api.getSettings(),null);
-  } finally {if(previous===undefined) delete process.env.NEXT_PUBLIC_SUPABASE_URL; else process.env.NEXT_PUBLIC_SUPABASE_URL=previous;}
+  } finally {for(const [key,value] of Object.entries(previous)){if(value===undefined)delete process.env[key];else process.env[key]=value;}}
+});
+test('configured empty Supabase project results remain empty instead of republishing repository fallbacks', async () => {
+  const previous = Object.fromEntries(['NEXT_PUBLIC_SUPABASE_URL','NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY'].map(key=>[key,process.env[key]]));
+  process.env.NEXT_PUBLIC_SUPABASE_URL='https://fixture.supabase.co';
+  process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY='fixture-publishable-key';
+  const query={select(){return this},eq(){return this},order(){return this},then(resolve,reject){return Promise.resolve({data:[],error:null}).then(resolve,reject)}};
+  try {
+    const api=loader({'@supabase/supabase-js':{createClient:()=>({from:()=>query})}})('src/lib/content.functions.ts');
+    assert.deepEqual(await api.listProjects(),[]);
+  } finally {for(const [key,value] of Object.entries(previous)){if(value===undefined)delete process.env[key];else process.env[key]=value;}}
 });
 
 test('post metadata preserves basic CRUD and blocks unsupported metadata before writes', async () => {
@@ -215,10 +285,14 @@ test('project saves verification in JSON and retains additional JSON fields', as
   let persisted;
   const client={from:()=>({insert:payload=>{persisted=payload;return{select:()=>({single:async()=>({data:{slug:payload.slug},error:null})})}}})};
   const api=loader({'@/integrations/supabase/admin':{getAdminClient:async()=>client}})('src/lib/projects.actions.ts');
-  await api.saveProject({project:{...projectPayload,data:{customField:'preserved'}}});
+  await api.saveProject({project:{...projectPayload,data:{customField:'preserved',live:'https://zoho-armco-dashboard.vercel.app',image:'/images/projects/zoho-armco/dashboard-overview.webp',imageAlt:'Dashboard screenshot',accessNote:'Authorized access required.'}}});
   assert.ok(!Object.hasOwn(persisted,'verification'));
   assert.equal(persisted.data.verification,'needs-review');
   assert.equal(persisted.data.customField,'preserved');
+  assert.equal(persisted.data.live,'https://zoho-armco-dashboard.vercel.app');
+  assert.equal(persisted.data.image,'/images/projects/zoho-armco/dashboard-overview.webp');
+  assert.equal(persisted.data.imageAlt,'Dashboard screenshot');
+  assert.equal(persisted.data.accessNote,'Authorized access required.');
 });
 test('post creation uses the deployed slug identifier and omits unavailable metadata', async () => {
   let persisted;
@@ -237,11 +311,31 @@ test('public queries explicitly filter publication flags', async () => {
   process.env.NEXT_PUBLIC_SUPABASE_URL='https://fixture.example.test';
   process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY='fixture';
   const filters=[];
-  const chain={select:()=>chain,eq:(field,value)=>{filters.push([field,value]);return chain;},order:async()=>({data:[],error:null})};
+  const orderCalls=[];
+  const {zohoArmcoProjects}=loader()('src/data/site.ts');
+  const publishedRows=zohoArmcoProjects.map(project=>({
+    slug:project.slug,title:project.title,kind:'engineering',data:Object.fromEntries(Object.entries(project).filter(([key])=>!['slug','title','kind','featured','featuredOrder','sortOrder','currentBuild','verification','state'].includes(key))),
+    featured:project.featured,featured_order:project.featuredOrder,current_build:project.currentBuild,sort_order:project.sortOrder,state:project.state,updated_at:'',
+  }));
+  for(let index=0;index<11;index++) publishedRows.push({slug:`existing-${index+1}`,title:`Existing ${index+1}`,kind:'engineering',data:{},featured:false,featured_order:20+index,current_build:false,sort_order:index+1,state:'published',updated_at:''});
+  const dbRows=[...publishedRows,{slug:'draft-a',title:'Draft A',kind:'engineering',data:{},featured:false,featured_order:30,current_build:false,sort_order:17,state:'draft',updated_at:''},{slug:'draft-b',title:'Draft B',kind:'engineering',data:{},featured:false,featured_order:31,current_build:false,sort_order:18,state:'draft',updated_at:''}];
+  const client={from:table=>{
+    const localFilters=[];const localOrders=[];
+    const query={select:()=>query,eq:(field,value)=>{filters.push([field,value]);localFilters.push([field,value]);return query;},order:(field,options)=>{orderCalls.push([field,options]);localOrders.push([field,options]);return query;},then(resolve,reject){let rows=table==='projects'?dbRows:[];for(const [field,value] of localFilters) rows=rows.filter(row=>row[field]===value);for(const [field] of [...localOrders].reverse()) rows=[...rows].sort((a,b)=>String(a[field]).localeCompare(String(b[field]),undefined,{numeric:true}));return Promise.resolve({data:rows,error:null}).then(resolve,reject);}};
+    return query;
+  }};
   try {
-    const api=loader({'@supabase/supabase-js':{createClient:()=>({from:()=>chain})}})('src/lib/content.functions.ts');
-    await api.listProjects(); await api.listExperiences(); await api.listSkills();
+    const api=loader({'@supabase/supabase-js':{createClient:()=>client}})('src/lib/content.functions.ts');
+    const rows=await api.listProjects(); await api.listExperiences(); await api.listSkills();
     assert.deepEqual(filters,[['state','published'],['is_published',true],['is_published',true]]);
+    assert.deepEqual(orderCalls.slice(0,2),[['sort_order',{ascending:true}],['slug',{ascending:true}]]);
+    assert.equal(rows.length,14);
+    assert.equal(rows.some(row=>row.state==='draft'),false);
+    const {toBuild}=loader()('src/lib/content.ts');
+    const {sortEngineeringProjects}=loader()('src/lib/project-order.ts');
+    const ordered=sortEngineeringProjects(rows.filter(row=>row.kind==='engineering').map(toBuild));
+    assert.deepEqual(ordered.slice(0,3).map(project=>project.slug),['zoho-armco-middleware','zoho-armco-gateway','zoho-armco-dashboard']);
+    assert.equal(new Set(rows.map(row=>row.slug)).size,rows.length);
   } finally {
     for(const [key,value] of [['NEXT_PUBLIC_SUPABASE_URL',previous],['NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY',previousKey]]) {
       if(value===undefined) delete process.env[key]; else process.env[key]=value;

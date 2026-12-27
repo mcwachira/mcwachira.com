@@ -26,17 +26,27 @@ async function scan(label){
 try {
   for(const [width,height] of [[320,568],[1366,768]]) {
     await send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:width<768});
-    for(const path of ['/','/work','/about','/writing','/contact','/auth','/work/wavemark-properties','/work/kijani-atelier']) {
+    for(const path of ['/','/work','/about','/writing','/contact','/auth','/work/wavemark-properties','/work/kijani-atelier','/work/zoho-armco-middleware','/work/zoho-armco-gateway','/work/zoho-armco-dashboard']) {
       await navigate(path);
+      // Wait for the hydrated theme control before clicking it. The server HTML
+      // includes the buttons before their React handlers are attached; a click
+      // in that window can leave the previous theme active while the scenario
+      // is incorrectly labelled as the requested theme.
+      if (path !== '/auth') {
+        await until(`document.querySelectorAll('button[aria-pressed="true"][aria-label$="theme"]').length >= 1`);
+      }
       for(const theme of ['light','dark']) {
         if(path==='/auth') {
           await evaluate(`localStorage.setItem('theme','${theme}')`);
           await navigate(path);
-        } else {
-          await evaluate(`(() => {const el=[...document.querySelectorAll('button[aria-label="${theme==='light'?'Light':'Dark'} theme"]')].find(e=>e.getClientRects().length);el.click();})()`);
           await until(`document.documentElement.classList.contains('${theme}')`);
+        } else {
+          await until(`!!document.querySelector('button[aria-label="${theme==='light'?'Light':'Dark'} theme"]')`);
+          await evaluate(`document.querySelector('button[aria-label="${theme==='light'?'Light':'Dark'} theme"]').click()`);
+          await until(`document.documentElement.classList.contains('${theme}') && document.querySelector('button[aria-label="${theme==='light'?'Light':'Dark'} theme"]')?.getAttribute('aria-pressed') === 'true'`);
         }
-        await delay(600);
+        await evaluate('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(resolve))))');
+        await delay(250);
         await scan(`${path} ${width} ${theme}`);
       }
       if(width===320&&path==='/') {
