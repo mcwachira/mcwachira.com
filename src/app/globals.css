@@ -1,3 +1,7 @@
+/* Hallmark · v2.0.0 · custom existing mcwachira.com visual system; editorial engineering portfolio; preserve warm-paper light, lime accent, typography and schematic grid; refine navy dark and technical writing only. */
+/* Hallmark · critique: P4 H4 E3 S5 R5 V4 · weakest: E, technical articles needed clearer code and navigation; added server-rendered highlighting and a heading index. */
+/* Hallmark · dismissed 28a · published article has no inline body image; cover is metadata only */
+/* Hallmark · waive 67 · keep the established mono technical labels and navigation voice */
 @import "tailwindcss" source(none);
 @source "./";
 @source "../components";
@@ -10,7 +14,7 @@
 
 /*
  * Design system — editorial / refined neo-brutalist.
- * Light: warm paper. Dark: charcoal. One accent: acid lime.
+ * Light: warm paper. Dark: deep navy. One accent: acid lime.
  * All colors are oklch tokens registered in @theme inline.
  */
 
@@ -49,6 +53,7 @@
   --color-rule: var(--rule);
   --color-input: var(--input);
   --color-ring: var(--ring);
+  --color-code-background: var(--code-background);
 }
 
 :root {
@@ -81,36 +86,51 @@
   --rule: oklch(0.83 0.014 85);
   --input: oklch(0.18 0.01 75);
   --ring: oklch(0.55 0.16 124);
+  --code-background: var(--muted);
+
+  --navy-background: oklch(0.2807 0.0396 236.1);
+  --navy-foreground: oklch(0.9612 0.0067 233.6);
+  --navy-surface: oklch(0.3257 0.045 234.6);
+  --navy-card: oklch(0.3719 0.0499 231.3);
+  --navy-muted-foreground: oklch(0.7457 0.0282 234.1);
+  --navy-accent: oklch(0.86 0.22 126);
+  --navy-accent-foreground: oklch(0.19 0.05 126);
+  --navy-destructive: oklch(0.68 0.19 25);
+  --navy-border: oklch(0.4295 0.0454 234.1);
+  --navy-input: oklch(0.7182 0.0319 232);
+  --navy-code-background: oklch(0.2537 0.0366 237.7);
 }
 
 .dark {
-  --background: oklch(0.165 0.008 260);
-  --foreground: oklch(0.945 0.006 85);
-  --surface: oklch(0.212 0.009 260);
-  --surface-foreground: oklch(0.945 0.006 85);
-  --card: oklch(0.205 0.009 260);
-  --card-foreground: oklch(0.945 0.006 85);
-  --popover: oklch(0.205 0.009 260);
-  --popover-foreground: oklch(0.945 0.006 85);
+  color-scheme: dark;
+  --background: var(--navy-background);
+  --foreground: var(--navy-foreground);
+  --surface: var(--navy-surface);
+  --surface-foreground: var(--navy-foreground);
+  --card: var(--navy-card);
+  --card-foreground: var(--navy-foreground);
+  --popover: var(--navy-card);
+  --popover-foreground: var(--navy-foreground);
 
-  --primary: oklch(0.945 0.006 85);
-  --primary-foreground: oklch(0.165 0.008 260);
-  --secondary: oklch(0.255 0.01 260);
-  --secondary-foreground: oklch(0.945 0.006 85);
-  --muted: oklch(0.245 0.01 260);
-  --muted-foreground: oklch(0.7 0.012 260);
+  --primary: var(--navy-foreground);
+  --primary-foreground: var(--navy-background);
+  --secondary: var(--navy-card);
+  --secondary-foreground: var(--navy-foreground);
+  --muted: var(--navy-surface);
+  --muted-foreground: var(--navy-muted-foreground);
 
-  --accent: oklch(0.86 0.22 126);
-  --accent-ink: oklch(0.86 0.22 126);
-  --accent-foreground: oklch(0.19 0.05 126);
+  --accent: var(--navy-accent);
+  --accent-ink: var(--navy-accent);
+  --accent-foreground: var(--navy-accent-foreground);
 
-  --destructive: oklch(0.68 0.19 25);
-  --destructive-foreground: oklch(0.15 0.01 260);
+  --destructive: var(--navy-destructive);
+  --destructive-foreground: var(--navy-background);
 
-  --border: oklch(0.42 0.012 260);
-  --rule: oklch(0.31 0.011 260);
-  --input: oklch(0.42 0.012 260);
-  --ring: oklch(0.86 0.22 126);
+  --border: var(--navy-border);
+  --rule: var(--navy-border);
+  --input: var(--navy-input);
+  --ring: var(--navy-accent);
+  --code-background: var(--navy-code-background);
 }
 
 @layer base {
@@ -121,13 +141,30 @@
   html {
     scroll-behavior: smooth;
     -webkit-text-size-adjust: 100%;
+    overflow-x: clip;
+    color-scheme: light;
+    scrollbar-color: var(--color-border) transparent;
+    scrollbar-width: thin;
   }
 
   body {
+    overflow-x: clip;
     background-color: var(--color-background);
     color: var(--color-foreground);
     font-family: var(--font-sans);
     font-feature-settings: "ss01", "cv01";
+  }
+
+  a:active,
+  button:active:not(:disabled),
+  [role="button"]:active:not([aria-disabled="true"]) {
+    opacity: 0.8;
+  }
+
+  button:disabled,
+  [role="button"][aria-disabled="true"] {
+    cursor: not-allowed;
+    opacity: 0.55;
   }
 
   ::selection {
@@ -304,19 +341,27 @@
 
 /* Article body typography */
 .prose-cw {
-  max-width: 68ch;
-  line-height: 1.75;
+  max-width: 75ch;
+  font-size: 1.0625rem;
+  line-height: 1.78;
   overflow-wrap: anywhere;
 }
 .prose-cw > * + * { margin-top: 1.1em; }
-.prose-cw h2 { font-family: var(--font-display); font-size: 1.6rem; font-weight: 700; margin-top: 2em; line-height: 1.2; }
-.prose-cw h3 { font-family: var(--font-display); font-size: 1.25rem; font-weight: 700; margin-top: 1.6em; }
+.prose-cw h2 { font-family: var(--font-display); font-size: clamp(1.45rem, 2.2vw, 1.75rem); font-weight: 700; margin-top: 2em; line-height: 1.2; scroll-margin-top: 6rem; }
+.prose-cw h3 { font-family: var(--font-display); font-size: clamp(1.18rem, 1.7vw, 1.35rem); font-weight: 700; margin-top: 1.6em; line-height: 1.3; scroll-margin-top: 6rem; }
+.prose-cw h4 { font-family: var(--font-display); font-size: 1.08rem; font-weight: 700; margin-top: 1.4em; line-height: 1.35; scroll-margin-top: 6rem; }
 .prose-cw a { border-bottom: 1px solid var(--color-accent); }
 .prose-cw ul { list-style: square; padding-left: 1.25rem; }
 .prose-cw ol { list-style: decimal; padding-left: 1.25rem; }
 .prose-cw blockquote { border-left: 2px solid var(--color-accent); padding-left: 1rem; color: var(--color-muted-foreground); }
-.prose-cw code { font-family: var(--font-mono); font-size: 0.875em; background: var(--color-muted); padding: 0.1em 0.3em; }
-.prose-cw pre { font-family: var(--font-mono); font-size: 0.85rem; background: var(--color-muted); border: 1px solid var(--color-border); padding: 1rem; overflow-x: auto; }
-.prose-cw pre code { background: transparent; padding: 0; }
+.prose-cw :not(pre) > code { font-family: var(--font-mono); font-size: 0.86em; background: var(--color-muted); color: var(--color-foreground); padding: 0.12em 0.32em; border: 1px solid var(--color-border); }
+.prose-cw pre { max-width: 100%; margin: 0; font-family: var(--font-mono); font-size: 0.875rem; line-height: 1.68; background: var(--color-code-background) !important; overflow-x: auto; tab-size: 2; }
+.prose-cw pre code { display: block; min-width: max-content; background: transparent; padding: 0; font-family: inherit; font-size: inherit; }
+.prose-cw .shiki span { color: var(--shiki-light, var(--color-foreground)) !important; }
+.dark .prose-cw .shiki span { color: var(--shiki-dark, var(--color-foreground)) !important; }
+.prose-cw .article-code-frame { border: 1px solid var(--color-border); background: var(--color-code-background); }
+.prose-cw .article-code-header { display: flex; min-height: 2.5rem; align-items: center; justify-content: space-between; gap: 1rem; border-bottom: 1px solid var(--color-border); background: var(--color-muted); padding-inline: 0.75rem; }
+.prose-cw .article-code-label { min-width: 0; overflow: hidden; color: var(--color-muted-foreground); font-family: var(--font-mono); font-size: 0.75rem; text-overflow: ellipsis; white-space: nowrap; }
+.prose-cw .article-code-frame pre { padding: 1rem; }
 .prose-cw table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
 .prose-cw th, .prose-cw td { border: 1px solid var(--color-border); padding: 0.4rem 0.6rem; text-align: left; }

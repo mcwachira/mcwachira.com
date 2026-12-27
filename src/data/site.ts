@@ -328,11 +328,11 @@ export const engagements = [
 ];
 
 export const stack = [
-    { category: "Languages", items: ["JavaScript", "TypeScript", "Go", "Python", "Deluge"] },
+    { category: "Languages", items: ["PHP", "JavaScript", "TypeScript", "Java", "C#", "Go", "Python", "Deluge"] },
     { category: "Front-end", items: ["React", "Next.js", "Tailwind CSS", "ShadCN UI", "SASS"] },
-    { category: "Back-end", items: ["Node.js", "NestJS", "Express", "REST APIs"] },
-    { category: "Databases", items: ["PostgreSQL", "MongoDB", "MySQL", "Supabase", "Prisma"] },
-    { category: "Cloud / DevOps", items: ["AWS", "Google Cloud", "Vercel", "CI/CD", "Docker"] },
+    { category: "Back-end", items: ["Laravel", "Django", "Node.js", "NestJS", "Express", "Spring Boot", "ASP.NET", "REST APIs"] },
+    { category: "Databases", items: ["Eloquent", "PostgreSQL", "MongoDB", "MySQL", "Supabase", "Prisma", "Entity Framework", "Drizzle", "TypeORM"] },
+    { category: "Cloud / DevOps", items: ["AWS", "Google Cloud", "Vercel", "Azure", "CI/CD", "Docker"] },
     {
         category: "Integrations",
         items: ["Zoho CRM", "Zoho Books", "Zoho Expense", "Zoho Creator", "QuickBooks", "Xero", "Stripe", "PayPal"],
