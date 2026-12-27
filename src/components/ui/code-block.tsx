@@ -92,36 +92,39 @@ function CodeBlockCopyButton({
   onClick,
   ...props
 }: React.ComponentProps<typeof Button> & { value: string }) {
-  const [copied, setCopied] = React.useState(false)
+  const [copyState, setCopyState] = React.useState<"idle" | "copied" | "failed">("idle")
 
   React.useEffect(() => {
-    if (!copied) {
+    if (copyState === "idle") {
       return
     }
 
-    const timeout = setTimeout(() => setCopied(false), 2000)
+    const timeout = setTimeout(() => setCopyState("idle"), 2200)
     return () => clearTimeout(timeout)
-  }, [copied])
+  }, [copyState])
 
   return (
     <>
       <Button
         data-slot="code-block-copy-button"
-        data-copied={copied || undefined}
+        data-copied={copyState === "copied" || undefined}
         variant={variant}
         size={size}
-        aria-label={copied ? "Copied" : "Copy"}
         className={cn(className)}
-        onClick={(event) => {
-          onClick?.(event)
-          navigator.clipboard
-            .writeText(value)
-            .then(() => setCopied(true))
-            .catch(() => {})
-        }}
         {...props}
+        aria-label={copyState === "copied" ? "Code copied" : copyState === "failed" ? "Copy failed" : "Copy code"}
+        onClick={async (event) => {
+          onClick?.(event)
+          try {
+            if (!navigator.clipboard?.writeText) throw new Error("Clipboard access is unavailable.")
+            await navigator.clipboard.writeText(value)
+            setCopyState("copied")
+          } catch {
+            setCopyState("failed")
+          }
+        }}
       >
-        {copied ? (
+        {copyState === "copied" ? (
           <CheckIcon
           />
         ) : (
@@ -129,8 +132,8 @@ function CodeBlockCopyButton({
           />
         )}
       </Button>
-      <span aria-live="polite" className="sr-only">
-        {copied ? "Copied" : ""}
+      <span aria-live="polite" aria-atomic="true" className="sr-only">
+        {copyState === "copied" ? "Code copied to clipboard." : copyState === "failed" ? "Copy failed. Select the code and copy it manually." : ""}
       </span>
     </>
   )

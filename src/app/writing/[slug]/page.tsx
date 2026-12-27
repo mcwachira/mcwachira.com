@@ -1,10 +1,12 @@
 
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { Page } from "@/components/page-layout";
-import { ArticleRenderer } from "@/components/writing";
+import { ArticleContentLoading, ArticleRenderer, ArticleTableOfContents } from "@/components/writing";
+import { extractArticleHeadings } from "@/lib/writing/article-headings";
 import { getArticleBySlug, getAllArticles, getPublishedArticleSlugs, GitHubContentError } from "@/lib/writing";
 
 const VALIDATION_SLUG = "__next_cache_validation__";
@@ -128,6 +130,8 @@ export default async function BlogPostPage({ params }: PageProps) {
     const others = allPosts
         .filter((item) => item.slug !== slug && item.published)
         .slice(0, 2);
+    const headings = extractArticleHeadings(post.body);
+    const showContents = headings.length >= 4;
 
     const url = `https://www.mcwachira.com/writing/${post.slug}`;
     const structuredData = {
@@ -161,36 +165,55 @@ export default async function BlogPostPage({ params }: PageProps) {
     return (
         <Page>
             <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData).replace(/</g, "\\u003c") }} />
-            <article className="shell grid12 py-12 md:py-16">
-                <header className="col-span-2 md:col-span-6 lg:col-span-8 lg:col-start-3">
-                    <Link
-                        href="/writing"
-                        className="label border-b border-accent pb-0.5 text-foreground"
-                    >
-                        ← All notes
-                    </Link>
+            <article className="shell grid12 py-10 md:py-14 lg:py-16">
+                <div className="col-span-2 md:col-span-6 lg:col-span-10 lg:col-start-2">
+                    <div className="grid min-w-0 grid-cols-1 gap-x-10 gap-y-8 lg:grid-cols-[minmax(0,1fr)_14rem] lg:gap-x-12">
+                        <header className="min-w-0 max-w-[52rem]">
+                            <Link
+                                href="/writing"
+                                className="label border-b border-accent pb-0.5 text-foreground"
+                            >
+                                ← All notes
+                            </Link>
 
-                    <p className="label mt-6">
-                        {post.category} · {formatDate(post.publishedAt)} ·{" "}
-                        {post.readTime}
-                    </p>
+                            <h1 className="fluid-section mt-3 font-bold">
+                                {post.title}
+                            </h1>
 
-                    <h1 className="fluid-section mt-3 font-bold">
-                        {post.title}
-                    </h1>
+                            <p className="mt-4 flex flex-wrap gap-x-3 text-sm text-muted-foreground">
+                                <span>{post.category}</span>
+                                <span>{formatDate(post.publishedAt)}</span>
+                                <span>{post.readTime}</span>
+                            </p>
 
-                    {post.excerpt && (
-                        <p className="mt-4 text-lg text-muted-foreground">
-                            {post.excerpt}
-                        </p>
-                    )}
-                </header>
+                            {post.excerpt && (
+                                <p className="mt-4 max-w-[70ch] text-lg leading-relaxed text-muted-foreground">
+                                    {post.excerpt}
+                                </p>
+                            )}
+                            <p className="label mt-5 normal-case tracking-normal text-muted-foreground">
+                                By Charles Wachira
+                                {post.updatedAt && post.updatedAt !== post.publishedAt && (
+                                    <> · Updated {formatDate(post.updatedAt)}</>
+                                )}
+                            </p>
+                        </header>
 
-                <div className="prose-cw col-span-2 mt-10 border-t border-border pt-8 md:col-span-6 lg:col-span-8 lg:col-start-3">
-                    <ArticleRenderer content={post.body} format={post.format} />
+                        {showContents && (
+                            <aside className="min-w-0 lg:row-span-2 lg:self-start lg:sticky lg:top-24 lg:pt-1" aria-label="Article navigation">
+                                <ArticleTableOfContents headings={headings} />
+                            </aside>
+                        )}
+
+                        <div className="prose-cw min-w-0 max-w-[52rem] border-t border-border pt-7 md:pt-8">
+                            <Suspense fallback={<ArticleContentLoading />}>
+                                <ArticleRenderer content={post.body} format={post.format} />
+                            </Suspense>
+                        </div>
+                    </div>
                 </div>
 
-                <footer className="col-span-2 mt-12 border-t border-border pt-8 md:col-span-6 lg:col-span-8 lg:col-start-3">
+                <footer className="col-span-2 mt-12 border-t border-border pt-8 md:col-span-6 lg:col-span-10 lg:col-start-2">
                     <p className="label">Share this note</p>
 
                     <ul className="mt-3 flex flex-wrap gap-x-5 gap-y-2">
@@ -204,7 +227,7 @@ export default async function BlogPostPage({ params }: PageProps) {
                                             : "_blank"
                                     }
                                     rel="noreferrer"
-                                    className="font-mono text-xs uppercase tracking-[0.14em] underline underline-offset-4 hover:text-accent-ink"
+                                    className="font-mono text-xs underline underline-offset-4 hover:text-accent-ink"
                                 >
                                     {share.label}
                                 </a>

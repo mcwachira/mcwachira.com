@@ -3,17 +3,21 @@ import assert from 'node:assert/strict';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import * as mdx from 'next-mdx-remote/rsc';
-import ReactMarkdown from 'react-markdown';
+import ReactMarkdown, { MarkdownAsync } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { loader } from './test-loader.mjs';
 
+const copyButton = ({ value, ...props }) => createElement('button', { ...props, 'aria-label': 'Copy code', 'data-copy-value': value }, 'Copy code');
 const load = loader({
   'next-mdx-remote/rsc': mdx,
-  'react-markdown': { __esModule: true, default: ReactMarkdown },
+  'react-markdown': { __esModule: true, default: ReactMarkdown, MarkdownAsync },
   'remark-gfm': { __esModule: true, default: remarkGfm },
+  '@/components/ui/code-block': { CodeBlockCopyButton: copyButton },
 });
 const { ArticleRenderer } = load('src/components/writing/article-renderer.tsx');
 const components = load('src/components/writing/mdx-components.tsx');
+const { extractArticleHeadings } = load('src/lib/writing/article-headings.ts');
+const shiki = load('src/lib/writing/shiki.ts');
 const fallback = 'This article cannot be displayed right now. Please explore the other notes.';
 const render = async (content, format = 'mdx') => renderToStaticMarkup(await ArticleRenderer({ content, format }));
 
@@ -53,8 +57,11 @@ test('all supported static MDX components keep rendering with valid props and de
   ].join('\n\n'));
   assert.ok(!html.includes(fallback));
   assert.match(html, /Useful note/);
-  assert.match(html, /language-js/);
   assert.match(html, /example\.js/);
+  assert.match(html, /data-code-language="js"/);
+  assert.match(html, /aria-label="Copy code"/);
+  assert.match(html, /--shiki-light:/);
+  assert.match(html, /--shiki-dark:/);
   assert.match(html, /alt="System diagram"/);
   assert.match(html, /width="640" height="360"/);
   assert.match(html, /<figcaption[^>]*>Example diagram<\/figcaption>/);
@@ -115,10 +122,53 @@ test('Markdown and MDX retain headings, lists, links and code', async () => {
     const html = await render(source, format);
     assert.ok(!html.includes(fallback));
     assert.match(html, /<h2[^>]*>Details<\/h2>/);
+    assert.match(html, /id="details"/);
     assert.match(html, /<li[^>]*>First<\/li>/);
     assert.match(html, /href="https:\/\/example\.test"/);
     assert.match(html, /const answer = 42;/);
+    assert.match(html, /data-code-language="js"/);
+    assert.match(html, /aria-label="Copy code"/);
+    assert.match(html, /--shiki-light:/);
   }
+});
+
+test('article contents follow real headings, ignore fenced code and keep duplicate anchors unique', () => {
+  const headings = extractArticleHeadings([
+    '# EventEmitter',
+    '',
+    '## Basic **example**',
+    '',
+    '### [Register listeners](https://example.test)',
+    '',
+    '## Basic example',
+    '',
+    '> ### Quoted heading',
+    '',
+    '```ts',
+    '## This heading is code',
+    '```',
+    '',
+    'Paragraph text with no section.',
+  ].join('\n'));
+  assert.deepEqual(headings, [
+    { id: 'eventemitter', level: 2, title: 'EventEmitter' },
+    { id: 'basic-example', level: 2, title: 'Basic example' },
+    { id: 'register-listeners', level: 3, title: 'Register listeners' },
+    { id: 'basic-example-2', level: 2, title: 'Basic example' },
+    { id: 'quoted-heading', level: 3, title: 'Quoted heading' },
+  ]);
+});
+
+test('light code highlighting uses the accessible paper token palette', async () => {
+  await shiki.prepareArticleHighlighter();
+  const html = shiki.highlightedCodeHtml('// example\nconst greet = (name) => name;', 'javascript');
+  assert.match(html, /mcwachira-paper/);
+  assert.match(html, /--shiki-light:#8A3B00/i);
+  assert.match(html, /--shiki-light:#A61B1B/i);
+  assert.match(html, /--shiki-light:#56616D/i);
+  assert.doesNotMatch(html, /--shiki-light:#E36209/i);
+  assert.doesNotMatch(html, /--shiki-light:#D73A49/i);
+  assert.doesNotMatch(html, /--shiki-light:#6A737D/i);
 });
 
 test('executable MDX and unsafe attributes still reject before rendering', async t => {

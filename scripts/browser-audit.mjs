@@ -42,8 +42,20 @@ const until = async (expression, timeout = 45000) => {
 };
 const viewport = (width, height) => send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: width < 768 });
 const navigate = async path => {
+  const previousTimeOrigin = await evaluate('performance.timeOrigin');
   await send('Page.navigate', { url: base + path });
-  await until('document.readyState === "complete" && !!document.querySelector("h1")');
+  // Next can stream the visible page before readyState leaves "loading" in dev.
+  // The heading is the rendered-route readiness signal this audit needs.
+  const adminRoute = path === '/admin' || path.startsWith('/admin/');
+  const newDocument = `performance.timeOrigin !== ${JSON.stringify(previousTimeOrigin)}`;
+  const routeReady = adminRoute
+    ? `${newDocument} && (location.pathname === ${JSON.stringify(path)} || location.pathname === '/auth' || document.body?.innerText.includes('unavailable')) && (document.body?.innerText.includes('unavailable') || !!document.querySelector("h1"))`
+    : `${newDocument} && location.pathname === ${JSON.stringify(path)} && !!document.querySelector("h1")`;
+  await until(routeReady);
+  // Wait until React attaches the navigation handlers before exercising controls.
+  if (path !== '/auth' && !adminRoute) {
+    await until(`!!document.querySelector('button[aria-pressed="true"][aria-label$="theme"]')`);
+  }
   await delay(400);
 };
 const click = async selector => {
@@ -155,7 +167,8 @@ try {
       await viewport(width,height);
       await navigate('/');
       await click('button[aria-controls="mobile-menu"]');
-      check(`Menu geometry and hit targets at ${width}`,await evaluate(`(() => {const m=document.querySelector('#mobile-menu'),r=m.getBoundingClientRect();return r.height>=innerHeight-57 && [...m.querySelectorAll('a')].every(a=>{a.scrollIntoView({block:'nearest',behavior:'instant'});const b=a.getBoundingClientRect();const hit=document.elementFromPoint(b.x+b.width/2,Math.min(innerHeight-1,b.y+b.height/2));return hit===a||a.contains(hit)})})()`));
+      await until('!!document.querySelector("#mobile-menu")');
+      check(`Menu geometry and hit targets at ${width}`,await evaluate(`(() => {const m=document.querySelector('#mobile-menu');if(!m)return false;const r=m.getBoundingClientRect();return r.height>=innerHeight-57 && [...m.querySelectorAll('a')].every(a=>{a.scrollIntoView({block:'nearest',behavior:'instant'});const b=a.getBoundingClientRect();const hit=document.elementFromPoint(b.x+b.width/2,Math.min(innerHeight-1,b.y+b.height/2));return hit===a||a.contains(hit)})})()`));
       await key('Escape');
     }
     for (const theme of ['Light','Dark','System']) {

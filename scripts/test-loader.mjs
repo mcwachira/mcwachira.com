@@ -19,7 +19,7 @@ export function loader(overrides = {}) {
     mod.require = id => {
       if (Object.hasOwn(overrides, id)) return overrides[id];
       if (id === 'server-only') return {};
-      if (id === 'next/cache') return { cacheLife() {}, cacheTag() {}, updateTag() {}, revalidatePath() {} };
+      if (id === 'next/cache') return { cacheLife() {}, cacheTag() {}, updateTag() {}, revalidatePath() {}, async io() {} };
       if (id.startsWith('.') || id.startsWith('@/')) {
         const target = id.startsWith('@/') ? path.resolve('src', id.slice(2)) : path.resolve(path.dirname(filename), id);
         for (const suffix of ['.ts', '.tsx', '/index.ts']) {

@@ -1,8 +1,15 @@
 import * as React from "react";
+import { CodeBlockCopyButton } from "@/components/ui/code-block";
 import { hasValidMdxComponentProps } from "@/lib/writing/safe-mdx";
+import { headingId } from "@/lib/writing/article-headings";
+import { highlightedCodeHtml } from "@/lib/writing/shiki";
 
 export function ArticleContentFallback() {
     return <p role="status">This article cannot be displayed right now. Please explore the other notes.</p>;
+}
+
+export function ArticleContentLoading() {
+    return <p role="status" aria-busy="true">Loading article…</p>;
 }
 
 interface CalloutProps {
@@ -15,10 +22,10 @@ export function Callout({ type = "note", title, children }: CalloutProps) {
     if (!hasValidMdxComponentProps("Callout", { type, title })) return <ArticleContentFallback />;
 
     const styles: Record<string, string> = {
-        note: "border-blue-500 bg-blue-500/10 text-blue-900 dark:text-blue-100",
-        warning: "border-amber-500 bg-amber-500/10 text-amber-900 dark:text-amber-100",
-        tip: "border-emerald-500 bg-emerald-500/10 text-emerald-900 dark:text-emerald-100",
-        danger: "border-red-500 bg-red-500/10 text-red-900 dark:text-red-100",
+        note: "border-accent bg-muted text-foreground",
+        warning: "border-amber-600 bg-muted text-foreground dark:border-amber-300",
+        tip: "border-accent bg-muted text-foreground",
+        danger: "border-destructive bg-muted text-foreground",
     };
 
     const icons: Record<string, React.ReactNode> = {
@@ -102,23 +109,22 @@ interface CodeExampleProps {
 
 export function CodeExample({ language, title, children, filename }: CodeExampleProps) {
     if (!hasValidMdxComponentProps("CodeExample", { language, title, filename })) return <ArticleContentFallback />;
+    const source = children.replace(/^\n/, "").replace(/\n$/, "");
+    const label = language?.trim() || "Text";
 
     return (
-        <div className="my-4 overflow-hidden edge">
-            {(title || filename) && (
-                <div className="flex items-center justify-between px-4 py-2 bg-muted border-b border-border">
-                    {filename && (
-                        <span className="font-mono text-xs text-muted-foreground">{filename}</span>
-                    )}
-                    {title && !filename && (
-                        <span className="font-mono text-xs text-muted-foreground">{title}</span>
-                    )}
-                    {language && (
-                        <span className="font-mono text-xs text-muted-foreground">{language}</span>
-                    )}
+        <div className="article-code-frame my-6 overflow-hidden" data-code-language={language?.toLowerCase() || "text"}>
+            <div className="article-code-header">
+                <span className="article-code-label">{filename || title || label}</span>
+                <div className="flex shrink-0 items-center gap-2">
+                    {(filename || title) && <span className="article-code-label">{label}</span>}
+                    <CodeBlockCopyButton value={source} size="sm" variant="outline" title="Copy code" />
                 </div>
-            )}
-            <pre className="p-4 overflow-x-auto"><code className={`language-${language || "text"}`}>{children}</code></pre>
+            </div>
+            <div
+                className="overflow-x-auto"
+                dangerouslySetInnerHTML={{ __html: highlightedCodeHtml(source, language) }}
+            />
         </div>
     );
 }
@@ -255,6 +261,78 @@ export function ExternalLink({ href, children }: ExternalLinkProps) {
     );
 }
 
+function textFromChildren(children: React.ReactNode): string {
+    if (typeof children === "string" || typeof children === "number") return String(children);
+    if (Array.isArray(children)) return children.map(textFromChildren).join("");
+    if (React.isValidElement<{ children?: React.ReactNode }>(children)) return textFromChildren(children.props.children);
+    return "";
+}
+
+function withoutMarkdownNode<T extends object>(props: T) {
+    const clean = { ...props } as T & { node?: unknown };
+    delete clean.node;
+    return clean;
+}
+
+function createHeading(level: 2 | 3 | 4, seen: Map<string, number>) {
+    return function ArticleHeading({ children, id, className, ...props }: React.HTMLAttributes<HTMLHeadingElement>) {
+        const title = textFromChildren(children);
+        const generatedId = headingId(title, seen);
+        const headingClass = level === 2
+            ? "fluid-section font-bold"
+            : level === 3
+                ? "text-xl font-bold"
+                : "text-lg font-bold";
+        return React.createElement(`h${level}`, {
+            ...withoutMarkdownNode(props),
+            id: typeof id === "string" ? id : generatedId,
+            className: `${headingClass} scroll-mt-24${className ? ` ${className}` : ""}`,
+        }, children);
+    };
+}
+
+export function createArticleHeadingComponents() {
+    const seen = new Map<string, number>();
+    return {
+        h1: createHeading(2, seen),
+        h2: createHeading(2, seen),
+        h3: createHeading(3, seen),
+        h4: createHeading(4, seen),
+    };
+}
+
+function textFromNode(children: React.ReactNode): string {
+    if (typeof children === "string" || typeof children === "number") return String(children);
+    if (Array.isArray(children)) return children.map(textFromNode).join("");
+    if (React.isValidElement<{ children?: React.ReactNode }>(children)) return textFromNode(children.props.children);
+    return "";
+}
+
+interface HighlightedPreProps extends React.HTMLAttributes<HTMLPreElement> {
+    dataRaw?: string;
+    dataLanguage?: string;
+    "data-raw"?: string;
+    "data-language"?: string;
+}
+
+function HighlightedPre({ children, dataRaw, dataLanguage, className, style, ...props }: HighlightedPreProps) {
+    const sourceValue = dataRaw ?? props["data-raw"];
+    const languageValue = dataLanguage ?? props["data-language"];
+    const source = typeof sourceValue === "string" ? sourceValue : textFromNode(children);
+    const language = typeof languageValue === "string" ? languageValue : "text";
+    return (
+        <div className="article-code-frame my-6 overflow-hidden" data-code-language={language}>
+            <div className="article-code-header">
+                <span className="article-code-label">{language === "text" ? "Text" : language}</span>
+                <CodeBlockCopyButton value={source} size="sm" variant="outline" title="Copy code" />
+            </div>
+            <pre className={`article-code ${className ?? ""}`} style={style} tabIndex={0}>
+                {children}
+            </pre>
+        </div>
+    );
+}
+
 export const mdxComponents = {
     Callout,
     CodeExample,
@@ -267,19 +345,19 @@ export const mdxComponents = {
     h2: (props: React.HTMLAttributes<HTMLHeadingElement>) => <h2 {...props} className="text-2xl font-bold mt-8 mb-4" />,
     h3: (props: React.HTMLAttributes<HTMLHeadingElement>) => <h3 {...props} className="text-xl font-bold mt-6 mb-3" />,
     h4: (props: React.HTMLAttributes<HTMLHeadingElement>) => <h4 {...props} className="text-lg font-bold mt-4 mb-2" />,
-    p: (props: React.HTMLAttributes<HTMLParagraphElement>) => <p {...props} className="mt-4 text-muted-foreground leading-relaxed" />,
-    ul: (props: React.HTMLAttributes<HTMLUListElement>) => <ul {...props} className="mt-4 list-disc list-inside space-y-2 text-muted-foreground" />,
-    ol: (props: React.HTMLAttributes<HTMLOListElement>) => <ol {...props} className="mt-4 list-decimal list-inside space-y-2 text-muted-foreground" />,
-    li: (props: React.HTMLAttributes<HTMLLIElement>) => <li {...props} className="leading-relaxed" />,
+    p: (props: React.HTMLAttributes<HTMLParagraphElement>) => <p {...withoutMarkdownNode(props)} className="mt-4 text-muted-foreground leading-relaxed" />,
+    ul: (props: React.HTMLAttributes<HTMLUListElement>) => <ul {...withoutMarkdownNode(props)} className="mt-4 list-disc list-inside space-y-2 text-muted-foreground" />,
+    ol: (props: React.HTMLAttributes<HTMLOListElement>) => <ol {...withoutMarkdownNode(props)} className="mt-4 list-decimal list-inside space-y-2 text-muted-foreground" />,
+    li: (props: React.HTMLAttributes<HTMLLIElement>) => <li {...withoutMarkdownNode(props)} className="leading-relaxed" />,
     blockquote: (props: React.QuoteHTMLAttributes<HTMLQuoteElement>) => (
-        <blockquote {...props} className="mt-4 border-l-4 border-accent pl-4 italic text-muted-foreground" />
+        <blockquote {...withoutMarkdownNode(props)} className="mt-4 border-l-4 border-accent pl-4 italic text-muted-foreground" />
     ),
     a: (props: React.AnchorHTMLAttributes<HTMLAnchorElement>) => {
         const href = typeof props.href === "string" ? props.href : undefined;
         const isExternal = href?.startsWith("http") && !href.startsWith("https://www.mcwachira.com");
         return (
             <a
-                {...props}
+                {...withoutMarkdownNode(props)}
                 href={href}
                 target={isExternal ? "_blank" : undefined}
                 rel={isExternal ? "noopener noreferrer" : undefined}
@@ -287,18 +365,18 @@ export const mdxComponents = {
             />
         );
     },
-    code: (props: React.HTMLAttributes<HTMLElement>) => <code {...props} className="font-mono text-sm bg-muted px-1.5 py-0.5 rounded" />,
-    pre: (props: React.HTMLAttributes<HTMLPreElement>) => <pre {...props} className="mt-4 overflow-x-auto p-4 edge" />,
-    hr: (props: React.HTMLAttributes<HTMLHRElement>) => <hr {...props} className="my-8 border-border" />,
+    code: (props: React.HTMLAttributes<HTMLElement>) => <code {...withoutMarkdownNode(props)} className={props.className ? `font-mono text-sm ${props.className}` : "font-mono text-sm"} />,
+    pre: (props: React.HTMLAttributes<HTMLPreElement> & { dataRaw?: string; dataLanguage?: string }) => <HighlightedPre {...props} />,
+    hr: (props: React.HTMLAttributes<HTMLHRElement>) => <hr {...withoutMarkdownNode(props)} className="my-8 border-border" />,
     table: (props: React.TableHTMLAttributes<HTMLTableElement>) => (
         <div className="my-6 overflow-x-auto">
-            <table {...props} className="w-full border-collapse" />
+            <table {...withoutMarkdownNode(props)} className="w-full border-collapse" />
         </div>
     ),
-    th: (props: React.ThHTMLAttributes<HTMLTableCellElement>) => <th {...props} className="px-4 py-3 text-left font-semibold text-sm border-b border-border bg-muted" />,
-    td: (props: React.TdHTMLAttributes<HTMLTableCellElement>) => <td {...props} className="px-4 py-3 text-sm border-t border-border" />,
+    th: (props: React.ThHTMLAttributes<HTMLTableCellElement>) => <th {...withoutMarkdownNode(props)} className="px-4 py-3 text-left font-semibold text-sm border-b border-border bg-muted" />,
+    td: (props: React.TdHTMLAttributes<HTMLTableCellElement>) => <td {...withoutMarkdownNode(props)} className="px-4 py-3 text-sm border-t border-border" />,
     img: (props: React.ImgHTMLAttributes<HTMLImageElement>) => {
-        const { alt, ...rest } = props;
+        const { alt, ...rest } = withoutMarkdownNode(props);
         return (
             // Markdown images can occur inside paragraphs; keep this phrasing content.
             // eslint-disable-next-line @next/next/no-img-element
