@@ -25,7 +25,7 @@ export async function SiteFooter() {
                     </p>
 
                     <p className="mt-1 text-sm text-muted-foreground">
-                        Software Engineer & Automation Specialist
+                        {profile.title}
                     </p>
 
                     <p className="label mt-3">

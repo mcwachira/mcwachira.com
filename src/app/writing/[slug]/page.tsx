@@ -70,7 +70,7 @@ export async function generateMetadata({
 
     const title = post.seoTitle?.trim() || post.title;
     const description = post.seoDescription?.trim() || post.excerpt;
-    const url = `https://mcwachira.com/writing/${post.slug}`;
+    const url = `https://www.mcwachira.com/writing/${post.slug}`;
 
     return {
         title,
@@ -129,7 +129,7 @@ export default async function BlogPostPage({ params }: PageProps) {
         .filter((item) => item.slug !== slug && item.published)
         .slice(0, 2);
 
-    const url = `https://mcwachira.com/writing/${post.slug}`;
+    const url = `https://www.mcwachira.com/writing/${post.slug}`;
     const structuredData = {
         "@context": "https://schema.org",
         "@type": "BlogPosting",
@@ -139,7 +139,7 @@ export default async function BlogPostPage({ params }: PageProps) {
         datePublished: post.publishedAt,
         dateModified: post.updatedAt ?? post.publishedAt,
         ...(post.coverImage ? { image: post.coverImage } : {}),
-        author: { "@type": "Person", name: "Charles Wachira", url: "https://mcwachira.com" },
+        author: { "@type": "Person", name: "Charles Wachira", url: "https://www.mcwachira.com" },
         mainEntityOfPage: { "@type": "WebPage", "@id": url },
     };
 

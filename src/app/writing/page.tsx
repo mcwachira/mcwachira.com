@@ -10,14 +10,14 @@ export const metadata: Metadata = {
     description:
         "Engineering notes on Node.js, Next.js and Zoho automation from Charles Wachira, software engineer and automation specialist based in Nairobi, Kenya.",
     alternates: {
-        canonical: "https://mcwachira.com/writing",
+        canonical: "https://www.mcwachira.com/writing",
     },
     openGraph: {
         title: "Engineering Notes by Charles Wachira",
         description:
             "Engineering notes on Node.js, Next.js and Zoho automation.",
         type: "website",
-        url: "https://mcwachira.com/writing",
+        url: "https://www.mcwachira.com/writing",
     },
     twitter: {
         card: "summary_large_image",

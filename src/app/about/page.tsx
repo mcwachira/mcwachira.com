@@ -20,14 +20,14 @@ export const metadata: Metadata = {
     description:
         "I am a software engineer and technical lead with 7+ years building full-stack applications, CRM systems, automations and integrations in Nairobi, Kenya.",
     alternates: {
-        canonical: "https://mcwachira.com/about",
+        canonical: "https://www.mcwachira.com/about",
     },
     openGraph: {
         title: "About Charles Wachira",
         description:
             "How I work across software engineering, full-stack development, CRM architecture, automation and integrations.",
         type: "profile",
-        url: "https://mcwachira.com/about",
+        url: "https://www.mcwachira.com/about",
     },
     twitter: {
         card: "summary_large_image",

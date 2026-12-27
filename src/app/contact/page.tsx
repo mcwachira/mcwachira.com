@@ -13,13 +13,13 @@ export const metadata: Metadata = {
     title,
     description,
     alternates: {
-        canonical: "https://mcwachira.com/contact",
+        canonical: "https://www.mcwachira.com/contact",
     },
     openGraph: {
         title,
         description,
         type: "website",
-        url: "https://mcwachira.com/contact",
+        url: "https://www.mcwachira.com/contact",
     },
     twitter: {
         card: "summary_large_image",

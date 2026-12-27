@@ -1,5 +1,13 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { Page } from "@/components/page-layout";
+
+export const metadata: Metadata = {
+    title: "Page not found",
+    alternates: { canonical: null },
+    openGraph: null,
+    twitter: null,
+};
 
 export default function NotFound() {
     return <Page><section className="shell py-16">

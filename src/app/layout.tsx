@@ -27,34 +27,30 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  metadataBase: new URL("https://mcwachira.com"),
+  metadataBase: new URL("https://www.mcwachira.com"),
   title: {
-    default: "Charles Wachira | Software Engineer & Automation Specialist",
+    default: "Charles Wachira | Software Engineer & Technical Lead",
     template: "%s | Charles Wachira",
   },
   description:
-    "Software engineer, full-stack developer and automation specialist with 7+ years building applications, backend systems, CRM architecture and integrations.",
+    "Charles Wachira is a software engineer and technical lead based in Nairobi, Kenya, specializing in full-stack software, Zoho CRM, business automation and API integrations.",
   alternates: {
-    canonical: "https://mcwachira.com/",
+    canonical: "https://www.mcwachira.com/",
   },
   openGraph: {
-    title: "Charles Wachira | Software Engineer & Automation Specialist",
+    title: "Charles Wachira | Software Engineer & Technical Lead",
     description:
-      "Software engineer, full-stack developer and automation specialist with 7+ years building applications, backend systems, CRM architecture and integrations.",
+      "Charles Wachira is a software engineer and technical lead based in Nairobi, Kenya, specializing in full-stack software, Zoho CRM, business automation and API integrations.",
     type: "profile",
-    url: "https://mcwachira.com/",
+    url: "https://www.mcwachira.com/",
     siteName: "Charles Wachira",
     locale: "en_KE",
   },
   twitter: {
     card: "summary_large_image",
-    title: "Charles Wachira | Software Engineer & Automation Specialist",
+    title: "Charles Wachira | Software Engineer & Technical Lead",
     description:
-      "Software engineer, full-stack developer and automation specialist with 7+ years building applications, backend systems, CRM architecture and integrations.",
-  },
-  robots: {
-    index: true,
-    follow: true,
+      "Charles Wachira is a software engineer and technical lead based in Nairobi, Kenya, specializing in full-stack software, Zoho CRM, business automation and API integrations.",
   },
 };
 

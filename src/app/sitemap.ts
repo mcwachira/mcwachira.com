@@ -3,7 +3,7 @@ import { listProjects } from "@/lib/content.functions";
 import { getAllArticles, GitHubContentError } from "@/lib/writing";
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-    const baseUrl = "https://mcwachira.com";
+    const baseUrl = "https://www.mcwachira.com";
 
     let articles: Awaited<ReturnType<typeof getAllArticles>> = [];
     try {
