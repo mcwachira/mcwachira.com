@@ -211,7 +211,7 @@ export default function ProjectsBrowser({
             <Group
                 no="03"
                 heading="Built in public"
-                note="GitHub repositories. Status is stated plainly; nothing is called production unless it is."
+                note="Independent repositories, with the current status shown for each project."
                 items={builds}
             />
 
@@ -317,6 +317,7 @@ function Group({
                             {project.github && (
                                 <a
                                     href={project.github}
+                                    data-analytics-target="github"
                                     target="_blank"
                                     rel="noreferrer"
                                     className="border-b border-border pb-0.5 hover:border-foreground"
@@ -328,6 +329,7 @@ function Group({
                             {project.live && (
                                 <a
                                     href={project.live}
+                                    data-analytics-target="live"
                                     target="_blank"
                                     rel="noreferrer"
                                     className="border-b border-accent pb-0.5 hover:border-foreground"

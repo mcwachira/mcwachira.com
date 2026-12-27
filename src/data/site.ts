@@ -9,7 +9,7 @@ export const profile = {
     github: "https://github.com/mcwachira",
     years: "7+",
     statement:
-        "I build and connect software that teams use to run their work: full-stack applications, backend services, Zoho CRM architecture, workflow automation and integrations between business systems.",
+        "I build applications and integrations for CRM, finance and operational workflows.",
     specialisms: [
         "CRM Architecture",
         "Automation",
@@ -31,28 +31,28 @@ export const focus = [
     {
         no: "01",
         title: "Full-Stack Systems",
-        body: "Complete business applications rather than websites: data models, server logic, interfaces and the operational tooling around them.",
+        body: "I build business applications with their data models, server logic, interfaces and operational tools.",
         tech: ["React", "Next.js", "Node.js", "NestJS", "REST APIs", "PostgreSQL", "MongoDB"],
         span: "lg:col-span-7",
     },
     {
         no: "02",
         title: "Business Systems & Automation",
-        body: "I translate business processes into software workflows — approvals, stage transitions and operational rules that run without someone chasing them.",
+        body: "I map approvals, stage changes and operating rules into workflows teams can follow.",
         tech: ["Zoho CRM", "Zoho Creator", "Deluge", "Blueprints", "Workflows", "Approval systems"],
         span: "lg:col-span-5",
     },
     {
         no: "03",
         title: "APIs & Integrations",
-        body: "Interoperability between systems that were never designed to speak to each other, with auth, retries and state kept honest on both sides.",
+        body: "I connect separately built systems, with explicit authentication, retry and reconciliation rules.",
         tech: ["REST APIs", "OAuth 2.0", "QuickBooks", "Xero", "Zoho Books", "Payment platforms"],
         span: "lg:col-span-5",
     },
     {
         no: "04",
         title: "Technical Leadership",
-        body: "Architecture through delivery: requirements, implementation, QA, deployment, client handover and technical training for the teams who inherit the system.",
+        body: "I lead delivery from requirements and architecture through QA, deployment, handover and technical training.",
         tech: ["Architecture", "Requirements", "QA", "Deployment", "Handover", "Training"],
         span: "lg:col-span-7",
     },
@@ -343,30 +343,30 @@ export const stack = [
 export const principles = [
     {
         no: "01",
-        text: "Build for the workflow, not just the UI",
-        note: "The interface is the last mile of a process that already exists in the business.",
+        text: "Map the workflow before the interface",
+        note: "Define approvals, system ownership and exception paths before choosing screens.",
     },
     {
         no: "02",
-        text: "Good architecture reduces operational friction",
-        note: "If the system needs constant human reconciliation, the design is wrong.",
+        text: "Make failures recoverable",
+        note: "Keep enough state and evidence for an operator to review and continue the work.",
     },
     {
         no: "03",
-        text: "Integrations should be treated as products",
-        note: "Auth, failure states and reconciliation deserve the same care as a user-facing feature.",
+        text: "Define integration failure paths",
+        note: "Account for expired credentials, timeouts, retries and reconciliation in the API contract.",
     },
     {
         no: "04",
-        text: "Automation should remove repetitive work",
-        note: "Automate the step someone does fifty times, not the one they do once.",
+        text: "Automate repeatable steps",
+        note: "Automate work with stable rules; send exceptions to manual review.",
     },
     {
         no: "05",
-        text: "Software should make business processes visible",
-        note: "State that only lives in someone's head is state you cannot report on.",
+        text: "Expose process state",
+        note: "Show approval, payment, processing and exception status in the system.",
     },
-    { no: "06", text: "Clarity beats complexity", note: "The system a team can operate is the system that survives." },
+    { no: "06", text: "Make the next action clear", note: "Use explicit statuses and errors so teams know what to do next." },
 ];
 
 export const architecture = [
@@ -459,6 +459,7 @@ export type EngineeringProject = {
     live?: string;
     image?: string;
     imageAlt?: string;
+    images?: Array<{ src: string; alt: string }>;
     accessNote?: string;
     featured: boolean;
     featuredOrder: number;

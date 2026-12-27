@@ -397,6 +397,7 @@ function BuildPage({
                             {project.github && (
                                 <a
                                     href={project.github}
+                                    data-analytics-target="github"
                                     target="_blank"
                                     rel="noopener noreferrer"
                                     aria-label={`View ${project.title} public GitHub repository (opens in a new tab)`}
@@ -409,6 +410,7 @@ function BuildPage({
                             {project.live && (
                                 <a
                                     href={project.live}
+                                    data-analytics-target="live"
                                     target="_blank"
                                     rel="noopener noreferrer"
                                     aria-label={`View live application for ${project.title}; opens in a new tab`}
@@ -453,14 +455,37 @@ function BuildPage({
                         <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
                             <div>
                                 <p className="label">Product interface</p>
-                                <h2 id="project-interface-heading" className="mt-2 font-display text-xl font-bold">ZohoArmco Dashboard overview</h2>
+                                <h2 id="project-interface-heading" className="mt-2 font-display text-xl font-bold">{project.title} interface preview</h2>
                             </div>
                             <a href={project.image} target="_blank" rel="noopener noreferrer" className="border-b border-accent pb-0.5 font-mono text-xs uppercase tracking-[0.1em]">Open full-size screenshot ↗</a>
                         </div>
-                        <a href={project.image} target="_blank" rel="noopener noreferrer" aria-label="Open the full-size ZohoArmco Dashboard screenshot in a new tab" className="block border border-border bg-background focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent">
+                        <a href={project.image} target="_blank" rel="noopener noreferrer" aria-label={`Open the full-size ${project.title} project image in a new tab`} className="block border border-border bg-background focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent">
                             <Image src={project.image} alt={project.imageAlt ?? ""} width={1610} height={1880} sizes="(max-width: 1280px) 100vw, 1200px" className="h-auto w-full" />
                         </a>
                         {project.accessNote && <p className="mt-3 text-sm text-muted-foreground">{project.accessNote}</p>}
+                    </div>
+                </section>
+            )}
+
+            {project.images && project.images.length > 0 && (
+                <section className="border-b border-border bg-surface py-8 md:py-12" aria-labelledby="project-gallery-heading">
+                    <div className="shell">
+                        <div className="mb-4">
+                            <p className="label">Project media</p>
+                            <h2 id="project-gallery-heading" className="mt-2 font-display text-xl font-bold">Additional {project.title} views</h2>
+                        </div>
+                        <div className="grid gap-4 sm:grid-cols-2">
+                            {project.images.map((image, index) => (
+                                <figure key={`${image.src}-${index}`} className="min-w-0">
+                                    <a href={image.src} target="_blank" rel="noopener noreferrer" aria-label={`Open full-size image: ${image.alt}`} className="block border border-border bg-background focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent">
+                                        <div className="relative aspect-[4/3]">
+                                            <Image src={image.src} alt={image.alt} fill sizes="(max-width: 640px) 100vw, 50vw" className="object-contain" />
+                                        </div>
+                                    </a>
+                                    <figcaption className="mt-2 text-sm text-muted-foreground">{image.alt}</figcaption>
+                                </figure>
+                            ))}
+                        </div>
                     </div>
                 </section>
             )}
@@ -476,8 +501,8 @@ function BuildPage({
                         </div>
 
                         <p className="col-span-2 text-sm leading-relaxed text-muted-foreground md:col-span-6 lg:col-span-4 lg:self-end">
-                            Schematic of the stack as documented in the
-                            repository.
+                            Diagram of the documented system components and
+                            request flow.
                         </p>
                     </div>
                 )}
@@ -551,7 +576,9 @@ function BuildPage({
 
                 <Chapter no={nextChapter()} title="Source">
                     <p className="max-w-prose text-sm leading-relaxed text-muted-foreground">
-                        This case study is based on the linked public repository and its documentation. Where repository evidence does not support a claim, this page does not make it.
+                        {project.github
+                            ? "Implementation details were checked against the linked repository and its documentation."
+                            : "This case study describes the project work and my responsibilities."}
                     </p>
                 </Chapter>
             </div>

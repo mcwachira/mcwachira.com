@@ -273,7 +273,7 @@ export default async function Home() {
             <SectionHead
                 no="02"
                 title="Engineering Focus"
-                lead="Four areas that account for most of the work I ship. They usually appear together on the same project."
+                lead="I often combine these areas within the same project."
                 meta={["Architecture", "Implementation", "Integration"]}
             />
 
@@ -324,7 +324,7 @@ export default async function Home() {
                 <section className="mb-12 border-y border-border" aria-labelledby="home-zohoarmco-heading">
                   <div className="grid12 border-b border-border py-5">
                     <h2 id="home-zohoarmco-heading" className="col-span-2 font-display text-2xl font-bold md:col-span-8">ZohoArmco Fiscalization Ecosystem</h2>
-                    <p className="col-span-2 mt-2 text-sm text-muted-foreground md:col-span-4 md:mt-0 md:self-end">Three completed enterprise systems for fiscal processing, controlled service communication and operations.</p>
+                    <p className="col-span-2 mt-2 text-sm text-muted-foreground md:col-span-4 md:mt-0 md:self-end">Three completed client systems connect Zoho Books fiscal workflows, service routing and operational monitoring.</p>
                   </div>
                   <ul className="grid gap-0 md:grid-cols-3">
                     {ecosystemProjects.map((project) => (
@@ -344,7 +344,7 @@ export default async function Home() {
                         </Link>
                         {project.live && (
                           <div className="mt-3">
-                            <a href={project.live} target="_blank" rel="noopener noreferrer" className="border-b border-accent pb-0.5 font-mono text-xs uppercase tracking-[0.1em]">View Live Application ↗</a>
+                            <a href={project.live} data-analytics-target="live" target="_blank" rel="noopener noreferrer" className="border-b border-accent pb-0.5 font-mono text-xs uppercase tracking-[0.1em]">View Live Application ↗</a>
                             {project.accessNote && <p className="mt-2 text-xs text-muted-foreground">{project.accessNote}</p>}
                           </div>
                         )}
@@ -411,7 +411,7 @@ export default async function Home() {
             <SectionHead
                 no="03b"
                 title="Built in Public"
-                lead="What I'm building now, on GitHub. Kept separate from client work and labelled honestly — current builds are current builds."
+                lead="Independent repositories are listed separately from completed client work, with project status shown on each entry."
                 meta={[
                   `${publishedEngineering.length} engineering projects`,
                   "github.com/mcwachira",
@@ -475,7 +475,7 @@ export default async function Home() {
             <SectionHead
                 no="04"
                 title="How I Build"
-                lead="The shape most of my systems take, and the principles that decide the trade-offs inside them."
+                lead="How I structure systems and make engineering trade-offs."
                 meta={["Systems thinking", "Trade-offs"]}
             />
 
@@ -519,7 +519,7 @@ export default async function Home() {
             <SectionHead
                 no="05"
                 title="Technology Index"
-                lead="What I actually work with, grouped the way I use it rather than as a logo wall."
+                lead="Languages, frameworks and platforms I use across current and completed projects."
                 meta={[
                   "Index",
                   `${stack.reduce(

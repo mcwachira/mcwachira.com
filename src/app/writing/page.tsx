@@ -64,9 +64,8 @@ export default async function WritingPage() {
                     </div>
 
                     <p className="col-span-2 mt-4 text-sm leading-relaxed text-muted-foreground md:col-span-6 lg:col-span-4 lg:mt-0 lg:self-end">
-                        Technical notes and tutorials from real project
-                        work: Node.js internals, secure forms, Next.js
-                        development and Zoho automation.
+                        Technical notes on Node.js, Next.js and Zoho
+                        automation.
                     </p>
                 </div>
             </section>
@@ -74,17 +73,14 @@ export default async function WritingPage() {
             <section className="shell py-12 md:py-16">
                 {posts.length === 0 ? (
                     <div className="border-y border-rule py-12">
-                        <p className="label">No. 001 / Coming soon</p>
+                        <p className="label">Writing / No published notes</p>
 
                         <h2 className="mt-4 font-display text-2xl font-bold">
-                            {unavailable ? "Notes are temporarily unavailable." : "Notes are being prepared."}
+                            {unavailable ? "Writing is temporarily unavailable." : "No published notes yet."}
                         </h2>
 
                         <p className="mt-3 max-w-lg text-sm leading-relaxed text-muted-foreground">
-                            {unavailable ? "Please try again shortly. You can explore my work in the meantime." : <>I&apos;m putting together technical articles
-                            covering lessons from real engineering work,
-                            software architecture and business automation.
-                            They&apos;ll be published here soon.</>}
+                            {unavailable ? "The writing repository is temporarily unavailable. Try again shortly, or view the project case studies." : <>There are no published notes to display. View the project case studies instead.</>}
                         </p>
 
                         <Link

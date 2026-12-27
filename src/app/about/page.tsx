@@ -25,14 +25,14 @@ export const metadata: Metadata = {
     openGraph: {
         title: "About Charles Wachira",
         description:
-            "How I work across software engineering, full-stack development, CRM architecture, automation and integrations.",
+            "My work includes CRM architecture, business automation, full-stack applications and API integrations.",
         type: "profile",
         url: "https://www.mcwachira.com/about",
     },
     twitter: {
         card: "summary_large_image",
         title: "About Charles Wachira",
-        description: "How I work across software engineering, full-stack development, CRM architecture, automation and integrations.",
+        description: "My work includes CRM architecture, business automation, full-stack applications and API integrations.",
     },
 };
 
@@ -104,31 +104,24 @@ export default async function AboutPage() {
                 <div className="grid12">
                     <div className="col-span-2 space-y-5 md:col-span-6 lg:col-span-7">
                         <p className="text-xl leading-relaxed">
-                            I design and build software systems that turn
-                            complex business workflows into reliable digital
-                            products.
+                            I build applications and integrations for CRM,
+                            finance and operational workflows.
                         </p>
 
                         <p className="leading-relaxed text-muted-foreground">
-                            Over {profile.years} years I have worked across
-                            hospitality, NGOs, e-commerce, CRM, real estate,
-                            construction and general business operations.
-                            These experiences have taught me that the
-                            interesting problem is rarely the interface. It
-                            is the workflow underneath it: who approves what,
-                            which system holds the truth, and what happens
-                            when two of them disagree.
+                            For {profile.years} years, I have worked with
+                            teams in hospitality, NGOs, e-commerce, real
+                            estate and construction, building CRM and
+                            operational systems. Those projects involve
+                            approval paths, records shared across services
+                            and handling mismatched data.
                         </p>
 
                         <p className="leading-relaxed text-muted-foreground">
-                            My current work focuses on CRM architecture,
-                            automation, API integrations, custom business
-                            applications and technical leadership. As
-                            technical lead at Finlanza I take projects from
+                            At Finlanza, I lead CRM and integration work from
                             requirements through architecture, implementation,
-                            QA and deployment, and then through client handover
-                            and technical training. A system nobody can
-                            operate is not delivered.
+                            QA and deployment. I also handle client handover
+                            and technical training.
                         </p>
 
                         <p className="leading-relaxed text-muted-foreground">
@@ -258,7 +251,7 @@ export default async function AboutPage() {
                 <SectionHead
                     no="03"
                     title="How I Think"
-                    lead="Principles that decide the trade-offs in the systems I build."
+                    lead="Trade-offs I make in workflow design, integrations and operations."
                 />
 
                 <ul className="grid12">
@@ -288,7 +281,7 @@ export default async function AboutPage() {
                 <SectionHead
                     no="04"
                     title="Skills, with evidence"
-                    lead="Depth isn't equal across everything I've touched. Each entry says how well I know it and where that comes from."
+                    lead="The labels show my skill level; each entry names the work where I used it."
                 />
 
                 <ul className="mb-6 flex flex-wrap gap-x-5 gap-y-1">

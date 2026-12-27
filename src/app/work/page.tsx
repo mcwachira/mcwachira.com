@@ -49,9 +49,8 @@ export default async function ProjectsPage() {
                     </div>
 
                     <p className="col-span-2 mt-4 text-sm leading-relaxed text-muted-foreground md:col-span-6 lg:col-span-4 lg:mt-0 lg:self-end">
-                        Two kinds of work, kept apart on purpose: systems I
-                        delivered professionally, and projects I&apos;m
-                        building in public. Each is labelled for what it is.
+                        This page separates completed client work from
+                        independent projects. Each entry shows its status.
                     </p>
                 </div>
             </section>
