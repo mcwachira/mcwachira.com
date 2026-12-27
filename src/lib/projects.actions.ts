@@ -134,7 +134,9 @@ export async function saveProject(input: {
         revalidatePath("/admin/projects");
         revalidatePath(`/admin/projects/${input.slug}`);
         revalidatePath(`/admin/projects/${data.slug}`);
+        revalidatePath("/");
         revalidatePath("/work");
+        revalidatePath("/sitemap.xml");
         revalidatePath(`/work/${input.slug}`);
         revalidatePath(`/work/${data.slug}`);
 
@@ -157,7 +159,9 @@ export async function saveProject(input: {
 
     revalidatePath("/admin");
     revalidatePath("/admin/projects");
+    revalidatePath("/");
     revalidatePath("/work");
+    revalidatePath("/sitemap.xml");
 
     return { slug: data.slug };
 }
@@ -188,7 +192,9 @@ export async function deleteProject(slug: string) {
 
     revalidatePath("/admin");
     revalidatePath("/admin/projects");
+    revalidatePath("/");
     revalidatePath("/work");
+    revalidatePath("/sitemap.xml");
     revalidatePath(`/work/${slug}`);
 
     return { ok: true as const };

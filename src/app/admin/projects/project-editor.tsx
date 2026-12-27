@@ -213,12 +213,12 @@ export default function ProjectEditor({
     }
 
     function setData(key: string, value: unknown) {
+        const nextData = { ...(form.data as DataObject) };
+        if (value === undefined) delete nextData[key];
+        else nextData[key] = value;
         setForm((current) => ({
             ...current,
-            data: {
-                ...(current.data as DataObject),
-                [key]: value,
-            } as Json,
+            data: nextData as Json,
         }));
     }
 
@@ -487,6 +487,27 @@ export default function ProjectEditor({
                             onChange={(value) =>
                                 setData("live", value || undefined)
                             }
+                        />
+                    </Field>
+
+                    <Field label="Project image path" hint="Same-origin path under /images, or leave blank.">
+                        <TextInput
+                            value={stringValue(data, "image")}
+                            onChange={(value) => setData("image", value || undefined)}
+                        />
+                    </Field>
+
+                    <Field label="Project image alternative text">
+                        <TextInput
+                            value={stringValue(data, "imageAlt")}
+                            onChange={(value) => setData("imageAlt", value || undefined)}
+                        />
+                    </Field>
+
+                    <Field label="Access note">
+                        <TextInput
+                            value={stringValue(data, "accessNote")}
+                            onChange={(value) => setData("accessNote", value || undefined)}
                         />
                     </Field>
 
