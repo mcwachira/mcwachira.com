@@ -5,6 +5,67 @@ import { getAdminClient } from "@/integrations/supabase/admin";
 import type { Database, Json } from "@/integrations/supabase/types";
 import { caseStudyDataSchema, engineeringDataSchema, getProjectVerification } from "./project-data";
 
+const PROJECT_MEDIA_BUCKET = "project-media";
+const PROJECT_MEDIA_MAX_BYTES = 5 * 1024 * 1024;
+const PROJECT_MEDIA_TYPES = new Map([
+    ["image/jpeg", { extension: "jpg", signature: (bytes: Uint8Array) => bytes.length >= 4 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff && bytes.at(-2) === 0xff && bytes.at(-1) === 0xd9 }],
+    ["image/png", { extension: "png", signature: (bytes: Uint8Array) => bytes.length >= 24 && bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47 && String.fromCharCode(...bytes.slice(12, 16)) === "IHDR" }],
+    ["image/webp", { extension: "webp", signature: (bytes: Uint8Array) => String.fromCharCode(...bytes.slice(0, 4)) === "RIFF" && String.fromCharCode(...bytes.slice(8, 12)) === "WEBP" }],
+]);
+
+function mediaObjectPath(url: string) {
+    const base = process.env.NEXT_PUBLIC_SUPABASE_URL;
+    if (!base) throw new Error("Supabase Storage is not configured.");
+    let parsed: URL;
+    try { parsed = new URL(url); } catch { throw new Error("Invalid project media URL."); }
+    if (parsed.protocol !== "https:" || parsed.hostname !== new URL(base).hostname) throw new Error("Project media must belong to this Supabase project.");
+    const prefix = "/storage/v1/object/public/project-media/";
+    if (!parsed.pathname.startsWith(prefix)) throw new Error("Only project-media bucket objects can be managed here.");
+    const path = decodeURIComponent(parsed.pathname.slice(prefix.length));
+    if (!/^projects\/[a-z0-9]+(?:-[a-z0-9]+)*\/[a-f0-9-]+\.(?:jpg|png|webp)$/i.test(path)) throw new Error("Invalid project media object path.");
+    return path;
+}
+
+function containsMedia(value: unknown, target: string): boolean {
+    if (value === target) return true;
+    if (Array.isArray(value)) return value.some(item => containsMedia(item, target));
+    if (value && typeof value === "object") return Object.values(value).some(item => containsMedia(item, target));
+    return false;
+}
+
+export async function uploadProjectMedia(projectSlug: string, file: File) {
+    const supabase = await getAdminClient();
+    if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(projectSlug) || projectSlug.length > 180) throw new Error("A valid project slug is required for the upload path.");
+    if (!(file instanceof File)) throw new Error("Choose an image file to upload.");
+    if (file.size <= 0 || file.size > PROJECT_MEDIA_MAX_BYTES) throw new Error("Project images must be between 1 byte and 5 MB.");
+    const imageType = PROJECT_MEDIA_TYPES.get(file.type);
+    if (!imageType) throw new Error("Upload a JPEG, PNG or WebP image.");
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    if (!imageType.signature(bytes)) throw new Error("The file contents do not match the selected image type.");
+    const objectPath = `projects/${projectSlug}/${crypto.randomUUID()}.${imageType.extension}`;
+    const { error } = await supabase.storage.from(PROJECT_MEDIA_BUCKET).upload(objectPath, bytes, {
+        contentType: file.type,
+        cacheControl: "31536000",
+        upsert: false,
+    });
+    if (error) throw new Error(`Project image upload failed: ${error.message}`);
+    const { data } = supabase.storage.from(PROJECT_MEDIA_BUCKET).getPublicUrl(objectPath);
+    return { url: data.publicUrl, path: objectPath };
+}
+
+export async function deleteProjectMedia(url: string) {
+    const supabase = await getAdminClient();
+    const objectPath = mediaObjectPath(url);
+    const { data: projects, error: queryError } = await supabase.from("projects").select("slug,data");
+    if (queryError) throw new Error("Could not verify project image references. The image was not deleted.");
+    if ((projects ?? []).some(project => containsMedia(project.data, url))) {
+        throw new Error("This image is still used by a project. Replace or remove every reference before deleting it.");
+    }
+    const { error } = await supabase.storage.from(PROJECT_MEDIA_BUCKET).remove([objectPath]);
+    if (error) throw new Error(`Project image deletion failed: ${error.message}`);
+    return { ok: true as const };
+}
+
 type ProjectInsert =
     Database["public"]["Tables"]["projects"]["Insert"];
 

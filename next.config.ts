@@ -1,8 +1,19 @@
 import type { NextConfig } from "next";
 
+const supabaseImagePattern = (() => {
+  const value = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  if (!value) return [];
+  try {
+    return [{ protocol: "https" as const, hostname: new URL(value).hostname, pathname: "/storage/v1/object/public/project-media/projects/**" }];
+  } catch {
+    return [];
+  }
+})();
+
 const nextConfig: NextConfig = {
   experimental: {
     agentFeedback: true,
+    serverActions: { bodySizeLimit: "6mb" },
   },
   cacheComponents: true,
   partialPrefetching: true,
@@ -30,6 +41,7 @@ const nextConfig: NextConfig = {
         hostname: "github.com",
         pathname: "**",
       },
+      ...supabaseImagePattern,
     ],
   },
   turbopack: {

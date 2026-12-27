@@ -2,12 +2,15 @@
 "use client";
 
 import Link from "next/link";
+import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import type { Json } from "@/integrations/supabase/types";
 import {
     deleteProject,
+    deleteProjectMedia,
     saveProject,
+    uploadProjectMedia,
     type ProjectInput,
 } from "@/lib/projects.actions";
 
@@ -198,6 +201,7 @@ export default function ProjectEditor({
     });
 
     const [message, setMessage] = useState<string | null>(null);
+    const [mediaError, setMediaError] = useState<string | null>(null);
     const [pending, startTransition] = useTransition();
 
     const data = (form.data ?? {}) as DataObject;
@@ -213,13 +217,62 @@ export default function ProjectEditor({
     }
 
     function setData(key: string, value: unknown) {
-        const nextData = { ...(form.data as DataObject) };
-        if (value === undefined) delete nextData[key];
-        else nextData[key] = value;
-        setForm((current) => ({
-            ...current,
-            data: nextData as Json,
-        }));
+        setForm((current) => {
+            const nextData = { ...(current.data as DataObject) };
+            if (value === undefined) delete nextData[key];
+            else nextData[key] = value;
+            return { ...current, data: nextData as Json };
+        });
+    }
+
+    function uploadFiles(files: FileList | null, target: "cover" | "gallery") {
+        if (!files?.length) return;
+        const selected = Array.from(files);
+        const galleryCount = Array.isArray(data.images) ? data.images.length : 0;
+        if (target === "gallery" && galleryCount + selected.length > 12) {
+            setMediaError("A project can have at most 12 gallery images.");
+            return;
+        }
+        setMediaError(null);
+        startTransition(async () => {
+            const uploaded: { file: File; result: { url: string; path: string } }[] = [];
+            try {
+                for (const file of selected) uploaded.push({ file, result: await uploadProjectMedia(form.slug, file) });
+                if (target === "cover") {
+                    const first = uploaded[0];
+                    setData("image", first.result.url);
+                    if (!stringValue(data, "imageAlt")) setData("imageAlt", first.file.name.replace(/\.[^.]+$/, "").replace(/[-_]+/g, " "));
+                } else {
+                    const existing = Array.isArray(data.images) ? data.images.filter((item): item is { src: string; alt: string } => Boolean(item && typeof item === "object" && "src" in item && "alt" in item && typeof item.src === "string" && typeof item.alt === "string")) : [];
+                    setData("images", [...existing, ...uploaded.map(({ file, result }) => ({ src: result.url, alt: file.name.replace(/\.[^.]+$/, "").replace(/[-_]+/g, " ") }))]);
+                }
+                setMessage(`${uploaded.length} image${uploaded.length === 1 ? "" : "s"} uploaded. Save the project to publish these references.`);
+            } catch (error) {
+                for (const { result } of uploaded) {
+                    try { await deleteProjectMedia(result.url); } catch { /* orphan cleanup is best effort; server still blocks referenced objects */ }
+                }
+                setMediaError(error instanceof Error ? error.message : "Project image upload failed.");
+            }
+        });
+    }
+
+    function removeGalleryImage(url: string) {
+        const existing = Array.isArray(data.images) ? data.images.filter((item): item is { src: string; alt: string } => Boolean(item && typeof item === "object" && "src" in item && "alt" in item && typeof item.src === "string" && typeof item.alt === "string")) : [];
+        setData("images", existing.filter(item => item.src !== url));
+    }
+
+    function deleteUnusedImage(url: string) {
+        setMediaError(null);
+        startTransition(async () => {
+            try {
+                await deleteProjectMedia(url);
+                removeGalleryImage(url);
+                if (stringValue(data, "image") === url) setData("image", undefined);
+                setMessage("Unused image deleted from project media storage.");
+            } catch (error) {
+                setMediaError(error instanceof Error ? error.message : "Project image could not be deleted.");
+            }
+        });
     }
 
     function handleSave(event: React.FormEvent<HTMLFormElement>) {
@@ -510,6 +563,31 @@ export default function ProjectEditor({
                             onChange={(value) => setData("accessNote", value || undefined)}
                         />
                     </Field>
+
+                    <div className="md:col-span-2 space-y-4 border-t border-border pt-4">
+                        <h2 className="font-semibold">Project media</h2>
+                        <p className="text-sm text-muted-foreground">JPEG, PNG and WebP files up to 5 MB. Uploads use the private admin session; public project images are served from the project-media bucket.</p>
+                        {mediaError && <p role="alert" className="text-sm text-destructive">{mediaError}</p>}
+                        <div className="grid gap-4 md:grid-cols-2">
+                            <label className="space-y-2 text-sm font-medium">Upload or replace cover image
+                                <input type="file" accept="image/jpeg,image/png,image/webp" disabled={pending || !form.slug} onChange={event => { uploadFiles(event.target.files, "cover"); event.target.value = ""; }} className="block w-full text-sm" />
+                            </label>
+                            <Field label="Cover image alternative text">
+                                <TextInput value={stringValue(data, "imageAlt")} onChange={value => setData("imageAlt", value || undefined)} />
+                            </Field>
+                        </div>
+                        {stringValue(data, "image") && <div className="max-w-xl space-y-2"><Image src={stringValue(data, "image")} alt={stringValue(data, "imageAlt")} width={1200} height={800} sizes="(max-width: 768px) 100vw, 600px" className="h-auto max-h-80 w-full border border-border object-contain object-top" /><button type="button" onClick={() => setData("image", undefined)} className="text-sm underline underline-offset-4">Remove cover reference</button></div>}
+                        <label className="space-y-2 text-sm font-medium">Add project gallery images
+                            <input type="file" accept="image/jpeg,image/png,image/webp" multiple disabled={pending || !form.slug} onChange={event => { uploadFiles(event.target.files, "gallery"); event.target.value = ""; }} className="block w-full text-sm" />
+                        </label>
+                        {Array.isArray(data.images) && data.images.map((item, index) => {
+                            if (!item || typeof item !== "object" || !("src" in item) || !("alt" in item) || typeof item.src !== "string" || typeof item.alt !== "string") return null;
+                            return <div key={item.src} className="grid gap-3 border border-border p-3 sm:grid-cols-[160px_1fr]">
+                                <Image src={item.src} alt={item.alt} width={320} height={200} sizes="160px" className="h-24 w-40 border border-border object-cover" />
+                                <div className="space-y-2"><label className="block text-sm font-medium">Image {index + 1} alternative text<input value={item.alt} onChange={event => { const images = [...data.images as {src:string;alt:string}[]]; images[index] = { ...item, alt: event.target.value }; setData("images", images); }} className={inputClass} /></label><div className="flex gap-4"><button type="button" onClick={() => removeGalleryImage(item.src)} className="text-sm underline underline-offset-4">Remove reference</button><button type="button" onClick={() => deleteUnusedImage(item.src)} disabled={pending} className="text-sm text-destructive underline underline-offset-4">Delete from storage</button></div></div>
+                            </div>;
+                        })}
+                    </div>
 
                     <div className="md:col-span-2">
                         <Field label="Overview">
