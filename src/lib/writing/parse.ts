@@ -9,12 +9,25 @@ export interface ParsedMarkdown {
     format: ArticleFormat;
 }
 
+function normalizeLegacySingleQuotedYaml(markdown: string): string {
+    const block = markdown.match(/^(---[^\S\r\n]*\r?\n)([\s\S]*?)(\r?\n---[^\S\r\n]*(?:\r?\n|$))/);
+    if (!block) return markdown;
+    const normalized = block[2].split(/\r?\n/).map((line) => {
+        const colon = line.indexOf(":");
+        if (colon < 0) return line;
+        const value = line.slice(colon + 1).trim();
+        if (!value.startsWith("'") || !value.endsWith("'")) return line;
+        return line.replace(/\\'/g, "''");
+    }).join("\n");
+    return `${block[1]}${normalized}${block[3]}${markdown.slice(block[0].length)}`;
+}
+
 export function parseMarkdown(markdown: string, format: ArticleFormat, filename?: string): ParsedMarkdown {
     // gray-matter also ships an eval-based JavaScript frontmatter engine.
     const rejectExecutableFrontmatter = () => {
         throw new Error("Executable frontmatter is not supported.");
     };
-    const { data, content } = matter(markdown, {
+    const { data, content } = matter(normalizeLegacySingleQuotedYaml(markdown), {
         engines: { javascript: rejectExecutableFrontmatter, js: rejectExecutableFrontmatter },
     });
 
@@ -41,12 +54,17 @@ function transformFrontmatter(data: Record<string, unknown>, filename?: string):
     // Derive slug from filename if not present
     if (!result.slug && filename) {
         const baseName = filename.replace(/\.(md|mdx)$/i, "");
-        result.slug = baseName;
+        result.slug = baseName.toLowerCase();
     }
 
     // Map timeToRead -> readTime
     if (result.timeToRead && !result.readTime) {
-        result.readTime = result.timeToRead;
+        result.readTime = typeof result.timeToRead === "number"
+            ? `${result.timeToRead} min read`
+            : result.timeToRead;
+    }
+    if (typeof result.readTime === "number") {
+        result.readTime = `${result.readTime} min read`;
     }
 
     // Map image -> coverImage

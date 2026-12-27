@@ -1,75 +1,41 @@
-
 import { notFound } from "next/navigation";
-import { getAdminClient } from "@/integrations/supabase/admin";
 import PostEditor from "./post-editor";
-import type { PostStatus } from "../actions";
-import { getArticleBySlug, GitHubContentError } from "@/lib/writing";
+import { getWritingPost } from "@/lib/writing/admin";
+import { getAdminClient } from "@/integrations/supabase/admin";
 
-const validStatuses: PostStatus[] = [
-    "draft",
-    "published",
-    "scheduled",
-    "needs-review",
-    "archived",
-];
-
-function normalizeStatus(value: string | null): PostStatus {
-    return validStatuses.includes(value as PostStatus)
-        ? (value as PostStatus)
-        : "draft";
-}
-export default async function AdminPostEditorPage({
-                                                      params,
-                                                  }: {
-    params: Promise<{ id: string }>;
-}) {
+export default async function AdminWritingEditorPage({ params }: { params: Promise<{ id: string }> }) {
     const { id } = await params;
-    const supabase = await getAdminClient(true);
-
-    if (id === "new") {
-        return <PostEditor />;
-    }
-
-    const { data: post, error } = await supabase
-        .from("posts")
-        .select("*")
-        .eq("slug", id)
-        .maybeSingle();
-
-    if (error) {
-        throw new Error(`Could not load post: ${error.message}`);
-    }
-
-    if (!post) {
-        notFound();
-    }
-    let publicUrl: string | undefined;
+    await getAdminClient(true);
+    if (id === "new") return <PostEditor />;
+    let post;
     try {
-        const article = await getArticleBySlug(post.slug);
-        if (article) publicUrl = `/writing/${article.frontmatter.slug}`;
+        post = await getWritingPost(id);
     } catch (error) {
-        if (!(error instanceof GitHubContentError)) throw error;
-        console.error("Could not check the public article:", error.code);
+        return <section role="alert" className="max-w-3xl space-y-3 border border-destructive/40 p-5">
+            <h1 className="text-xl font-semibold">GitHub article is unavailable</h1>
+            <p className="text-sm text-muted-foreground">{error instanceof Error ? error.message : "Could not load the GitHub article."}</p>
+        </section>;
     }
-
-    return (
-        <PostEditor
-            publicUrl={publicUrl}
-            initialPost={{
-                id: post.slug,
-                title: post.title ?? "",
-                slug: post.slug ?? "",
-                excerpt: post.excerpt ?? "",
-                body: post.body ?? "",
-                category: post.category ?? "",
-                tags: post.tags ?? [],
-                published_at: post.published_at ?? "",
-                read_time: post.read_time ?? "",
-                status: normalizeStatus(post.status),
-                featured: post.featured ?? false,
-                seo_title: post.seo_title ?? "",
-                seo_description: post.seo_description ?? "",
-            }}
-        />
-    );
+    if (!post) notFound();
+    return <PostEditor
+        publicUrl={post.frontmatter.published ? `/writing/${post.slug}` : undefined}
+        initialPost={{
+            id: post.slug,
+            expectedSha: post.sha,
+            title: post.frontmatter.title,
+            slug: post.frontmatter.slug,
+            description: post.frontmatter.description,
+            date: post.frontmatter.date,
+            updatedAt: post.frontmatter.updatedAt ?? "",
+            tags: post.frontmatter.tags,
+            published: post.frontmatter.published,
+            coverImage: post.frontmatter.coverImage ?? "",
+            category: post.frontmatter.category ?? "",
+            readTime: post.frontmatter.readTime ?? "",
+            seoTitle: post.frontmatter.seoTitle ?? "",
+            seoDescription: post.frontmatter.seoDescription ?? "",
+            body: post.body,
+            format: post.format,
+        }}
+    />;
 }

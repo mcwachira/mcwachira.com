@@ -9,10 +9,10 @@ type Post = {
     title: string;
     slug: string;
     category: string | null;
-    status: string;
-    published_at: string | null;
-    body: string | null;
-    featured: boolean;
+    published: boolean;
+    date: string;
+    body: string;
+    sha: string;
 };
 
 function formatDate(value: string | null) {
@@ -26,6 +26,9 @@ function formatDate(value: string | null) {
 export default function PostsClient({ posts }: { posts: Post[] }) {
     const [search, setSearch] = useState("");
     const [selectedStatus, setSelectedStatus] = useState("all");
+    const [sort, setSort] = useState<"newest" | "oldest" | "title">("newest");
+    const [page, setPage] = useState(1);
+    const pageSize = 20;
 
     const filteredPosts = useMemo(() => {
         const query = search.trim().toLowerCase();
@@ -37,24 +40,29 @@ export default function PostsClient({ posts }: { posts: Post[] }) {
                     post.title,
                     post.slug,
                     post.category ?? "",
-                    post.status,
+                    post.published ? "published" : "draft",
                 ].some((value) => value.toLowerCase().includes(query));
 
             const matchesStatus =
                 selectedStatus === "all" ||
-                post.status === selectedStatus;
+                (post.published ? "published" : "draft") === selectedStatus;
 
             return matchesSearch && matchesStatus;
-        });
-    }, [posts, search, selectedStatus]);
+        }).sort((a, b) => sort === "title"
+            ? a.title.localeCompare(b.title)
+            : sort === "newest"
+                ? b.date.localeCompare(a.date)
+                : a.date.localeCompare(b.date));
+    }, [posts, search, selectedStatus, sort]);
+
+    const pageCount = Math.max(1, Math.ceil(filteredPosts.length / pageSize));
+    const currentPage = Math.min(page, pageCount);
+    const visiblePosts = filteredPosts.slice((currentPage - 1) * pageSize, currentPage * pageSize);
 
     const statuses = [
         "all",
         "draft",
         "published",
-        "scheduled",
-        "needs-review",
-        "archived",
     ];
 
     return (
@@ -69,7 +77,7 @@ export default function PostsClient({ posts }: { posts: Post[] }) {
                         type="search"
                         placeholder="Search posts..."
                         value={search}
-                        onChange={(event) => setSearch(event.target.value)}
+                        onChange={(event) => { setSearch(event.target.value); setPage(1); }}
                         className="w-full rounded-md border bg-background px-3 py-2 text-sm outline-none focus:border-foreground"
                     />
                 </div>
@@ -80,9 +88,7 @@ export default function PostsClient({ posts }: { posts: Post[] }) {
                 <select
                     id="post-status"
                     value={selectedStatus}
-                    onChange={(event) =>
-                        setSelectedStatus(event.target.value)
-                    }
+                    onChange={(event) => { setSelectedStatus(event.target.value); setPage(1); }}
                     className="rounded-md border bg-background px-3 py-2 text-sm"
                 >
                     {statuses.map((status) => (
@@ -90,6 +96,12 @@ export default function PostsClient({ posts }: { posts: Post[] }) {
                             {status === "all" ? "All statuses" : status}
                         </option>
                     ))}
+                </select>
+                <label className="sr-only" htmlFor="post-sort">Sort articles</label>
+                <select id="post-sort" value={sort} onChange={(event) => { setSort(event.target.value as typeof sort); setPage(1); }} className="rounded-md border bg-background px-3 py-2 text-sm">
+                    <option value="newest">Newest first</option>
+                    <option value="oldest">Oldest first</option>
+                    <option value="title">Title A to Z</option>
                 </select>
             </div>
 
@@ -108,7 +120,7 @@ export default function PostsClient({ posts }: { posts: Post[] }) {
                 </div>
             ) : (
                 <div className="divide-y">
-                    {filteredPosts.map((post) => (
+                    {visiblePosts.map((post) => (
                         <Link
                             key={post.id}
                             href={`/admin/posts/${post.id}`}
@@ -120,14 +132,8 @@ export default function PostsClient({ posts }: { posts: Post[] }) {
                                         {post.title}
                                     </h2>
 
-                                    {post.featured && (
-                                        <span className="rounded-full bg-muted px-2 py-1 text-xs">
-                                            Featured
-                                        </span>
-                                    )}
-
                                     <span className="rounded-full border px-2 py-1 text-xs capitalize">
-                                        {post.status}
+                                        {post.published ? "Published" : "Draft"}
                                     </span>
                                 </div>
 
@@ -138,7 +144,7 @@ export default function PostsClient({ posts }: { posts: Post[] }) {
                                 <div className="mt-2 flex flex-wrap gap-2 text-xs text-muted-foreground">
                                     <span>{post.category || "Uncategorised"}</span>
                                     <span>·</span>
-                                    <span>{formatDate(post.published_at)}</span>
+                                    <span>{formatDate(post.date)}</span>
                                     {!post.body && (
                                         <>
                                             <span>·</span>
@@ -154,6 +160,15 @@ export default function PostsClient({ posts }: { posts: Post[] }) {
                         </Link>
                     ))}
                 </div>
+            )}
+            {filteredPosts.length > pageSize && (
+                <nav aria-label="Article pages" className="flex flex-wrap items-center justify-between gap-3 border-t p-4">
+                    <p className="text-sm text-muted-foreground">Page {currentPage} of {pageCount}</p>
+                    <div className="flex gap-2">
+                        <button type="button" disabled={currentPage <= 1} onClick={() => setPage(current => current - 1)} className="rounded-md border px-3 py-2 text-sm disabled:opacity-50">Previous</button>
+                        <button type="button" disabled={currentPage >= pageCount} onClick={() => setPage(current => current + 1)} className="rounded-md border px-3 py-2 text-sm disabled:opacity-50">Next</button>
+                    </div>
+                </nav>
             )}
         </section>
     );
