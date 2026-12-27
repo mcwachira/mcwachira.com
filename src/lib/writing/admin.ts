@@ -246,8 +246,15 @@ async function writeFile(config: WritingRepoConfig, path: string, markdown: stri
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ message, content: Buffer.from(markdown, "utf8").toString("base64"), branch: config.branch, ...(sha ? { sha } : {}) }),
     });
-    const result = await response.json() as { content?: { sha?: string } };
-    return result.content?.sha ?? "";
+    const result = await response.json() as {
+        content?: { sha?: string };
+        commit?: { sha?: string; html_url?: string };
+    };
+    return {
+        sha: result.content?.sha ?? "",
+        commitSha: result.commit?.sha,
+        commitUrl: typeof result.commit?.html_url === "string" ? result.commit.html_url : undefined,
+    };
 }
 
 export async function saveWritingPost(input: WritingPostInput & { id?: string; expectedSha?: string }) {
@@ -281,9 +288,9 @@ export async function saveWritingPost(input: WritingPostInput & { id?: string; e
     }
     const markdown = serialize(frontmatter, body, extraFrontmatter);
     const commitAction = input.id ? "update" : "create";
-    const nextSha = await writeFile(config, path, markdown, sha, `content(posts): ${commitAction} ${frontmatter.slug}`);
-    if (!nextSha) throw new WritingAdminError("GitHub accepted the write but did not return the new file revision. Reload the article before editing again.", "UPSTREAM");
-    return { slug: frontmatter.slug, previousSlug, sha: nextSha };
+    const commit = await writeFile(config, path, markdown, sha, `content(posts): ${commitAction} ${frontmatter.slug}`);
+    if (!commit.sha) throw new WritingAdminError("GitHub accepted the write but did not return the new file revision. Reload the article before editing again.", "UPSTREAM");
+    return { slug: frontmatter.slug, previousSlug, sha: commit.sha, ...(commit.commitSha ? { commitSha: commit.commitSha } : {}), ...(commit.commitUrl ? { commitUrl: commit.commitUrl } : {}) };
 }
 
 export async function deleteWritingPost(input: { slug: string; expectedSha: string }) {

@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { deletePost, savePost, type PostInput } from "../actions";
+import { finishAdminAction, startAdminAction } from "@/lib/admin/action-feedback";
 
 type PostForm = PostInput & { id?: string; expectedSha?: string };
 type Props = { initialPost?: PostForm; publicUrl?: string };
@@ -20,6 +21,11 @@ function slugify(value: string) {
     return value.toLowerCase().trim().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 }
 
+function pendingTitleFor(form: PostForm, persistedPublished: boolean) {
+    if (form.published !== persistedPublished) return form.published ? "Publishing" : "Unpublishing";
+    return "Saving";
+}
+
 export default function PostEditor({ initialPost, publicUrl }: Props) {
     const router = useRouter();
     const isNew = !initialPost?.id;
@@ -28,6 +34,10 @@ export default function PostEditor({ initialPost, publicUrl }: Props) {
     const [message, setMessage] = useState<string | null>(null);
     const [error, setError] = useState<string | null>(null);
     const [pending, startTransition] = useTransition();
+    const [persistedPublished, setPersistedPublished] = useState(initialPost?.published ?? false);
+    const [savedCommit, setSavedCommit] = useState<{ sha: string; url?: string; kind: "commit" | "file" } | null>(initialPost?.expectedSha ? { sha: initialPost.expectedSha, kind: "file" } : null);
+    const [savedSnapshot, setSavedSnapshot] = useState(() => JSON.stringify(initialPost ?? blankPost));
+    const hasUnsavedChanges = JSON.stringify(form) !== savedSnapshot;
 
     function update<K extends keyof PostForm>(key: K, value: PostForm[K]) {
         setForm(current => ({ ...current, [key]: value }));
@@ -38,15 +48,45 @@ export default function PostEditor({ initialPost, publicUrl }: Props) {
         setError(null);
         setMessage(null);
         const payload: PostInput = { ...form, slug: form.slug.trim() || slugify(form.title), tags: form.tags };
+        const savingNew = !form.id;
+        const publicationChanged = payload.published !== persistedPublished;
+        const feedbackId = `post-save:${payload.slug}`;
+        const pendingTitle = publicationChanged
+            ? payload.published ? "Publishing article" : "Unpublishing article"
+            : "Saving article";
+        startAdminAction(feedbackId, pendingTitle, "Committing the article to the configured GitHub branch.");
         startTransition(async () => {
             try {
                 const result = await savePost(payload);
-                setForm(current => ({ ...current, id: result.id, expectedSha: result.sha }));
-                setMessage("Article committed to the configured GitHub branch.");
+                const savedForm = { ...payload, id: result.id, expectedSha: result.sha };
+                setForm(savedForm);
+                setSavedSnapshot(JSON.stringify(savedForm));
+                setPersistedPublished(payload.published);
+                setSavedCommit(result.commitSha ? { sha: result.commitSha, url: result.commitUrl, kind: "commit" } : { sha: result.sha, kind: "file" });
+                const action = publicationChanged
+                    ? payload.published ? "published" : "unpublished"
+                    : savingNew && !payload.published ? "draft saved" : "updated";
+                const title = action === "published" ? "Article published successfully"
+                    : action === "unpublished" ? "Article unpublished"
+                        : action === "draft saved" ? "Draft saved to GitHub"
+                            : "Article updated on GitHub";
+                const description = result.commitSha
+                    ? `GitHub commit ${result.commitSha.slice(0, 7)} was accepted.${result.cacheInvalidated ? " Public cache invalidation was requested; availability has not been verified." : " Public cache invalidation failed; the GitHub commit is saved."}`
+                    : `GitHub saved revision ${result.sha.slice(0, 7)}.${result.cacheInvalidated ? " Public cache invalidation was requested; availability has not been verified." : " Public cache invalidation failed; the GitHub write is saved."}`;
+                finishAdminAction(feedbackId, {
+                    title: result.cacheInvalidated ? title : "Saved to GitHub; cache refresh failed",
+                    description,
+                    type: result.cacheInvalidated ? "success" : "warning",
+                });
+                setMessage(result.cacheInvalidated
+                    ? `Saved to GitHub at revision ${result.sha.slice(0, 7)}.`
+                    : "GitHub saved the article, but the public cache could not be refreshed. Refresh the public page after checking the repository.");
                 if (isNew || result.id !== form.id) router.replace(`/admin/posts/${result.id}`);
                 router.refresh();
             } catch (cause) {
-                setError(cause instanceof Error ? cause.message : "Could not save the GitHub article.");
+                const description = cause instanceof Error ? cause.message : "Could not save the GitHub article.";
+                setError(description);
+                finishAdminAction(feedbackId, { title: "Article was not saved", description, type: "error" });
             }
         });
     }
@@ -56,13 +96,22 @@ export default function PostEditor({ initialPost, publicUrl }: Props) {
         if (!window.confirm(`Delete “${form.title}” from the configured GitHub branch? This cannot be undone.`)) return;
         setError(null);
         setMessage(null);
+        const feedbackId = `post-delete:${form.id}`;
+        startAdminAction(feedbackId, "Deleting article", "Removing the article from the configured GitHub branch.");
         startTransition(async () => {
             try {
-                await deletePost({ id: form.id!, expectedSha: form.expectedSha! });
+                const result = await deletePost({ id: form.id!, expectedSha: form.expectedSha! });
+                finishAdminAction(feedbackId, {
+                    title: result.cacheInvalidated ? "Article deleted from GitHub" : "Article deleted; cache refresh failed",
+                    description: result.cacheInvalidated ? "The GitHub deletion was accepted." : "GitHub accepted the deletion, but public cache invalidation failed.",
+                    type: result.cacheInvalidated ? "success" : "warning",
+                });
                 router.push("/admin/posts");
                 router.refresh();
             } catch (cause) {
-                setError(cause instanceof Error ? cause.message : "Could not delete the GitHub article.");
+                const description = cause instanceof Error ? cause.message : "Could not delete the GitHub article.";
+                setError(description);
+                finishAdminAction(feedbackId, { title: "Article was not deleted", description, type: "error" });
             }
         });
     }
@@ -79,8 +128,13 @@ export default function PostEditor({ initialPost, publicUrl }: Props) {
                 </div>
                 <div className="flex flex-wrap items-center gap-3">
                     {!isNew && publicUrl && form.published && <Link href={publicUrl} target="_blank" rel="noopener noreferrer" className="text-sm underline underline-offset-4">View on site ↗</Link>}
-                    <button type="submit" disabled={pending} className="rounded-md bg-primary px-5 py-2.5 text-sm font-medium text-primary-foreground disabled:opacity-50">{pending ? "Committing…" : "Save to GitHub"}</button>
+                    <button type="submit" disabled={pending} className="rounded-md bg-primary px-5 py-2.5 text-sm font-medium text-primary-foreground disabled:opacity-50">{pending ? `${pendingTitleFor(form, persistedPublished)}…` : "Save to GitHub"}</button>
                 </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
+                <span className="capitalize">GitHub status: {persistedPublished ? "Published" : "Draft"}</span>
+                {savedCommit && <span>GitHub {savedCommit.kind === "commit" ? "commit" : "file revision"}: {savedCommit.url ? <a href={savedCommit.url} target="_blank" rel="noreferrer" className="underline underline-offset-4">{savedCommit.sha.slice(0, 7)}</a> : savedCommit.sha.slice(0, 7)}</span>}
+                {hasUnsavedChanges && <span role="status" className="text-foreground">Unsaved changes</span>}
             </div>
             {error && <div role="alert" className="border border-destructive/40 p-3 text-sm text-destructive">{error}</div>}
             {message && <p role="status" className="text-sm text-muted-foreground">{message}</p>}

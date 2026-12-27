@@ -56,7 +56,7 @@ test('GitHub article update uses current SHA, configured branch, and meaningful 
     const value = String(url);
     if (value.includes('/contents/posts?')) return response(200, [{ name: 'draft-title.md', path: 'posts/draft-title.md', sha: 'sha-current', type: 'file' }]);
     if (value.includes('/contents/posts/draft-title.md?')) return response(200, content('posts/draft-title.md', 'sha-current', draft.replace('published: false', 'published: false\nlayout: legacy-layout')));
-    if (init.method === 'PUT') { put = { url: value, payload: JSON.parse(init.body) }; return response(200, { content: { sha: 'sha-next' } }); }
+    if (init.method === 'PUT') { put = { url: value, payload: JSON.parse(init.body) }; return response(200, { content: { sha: 'sha-next' }, commit: { sha: 'commit-next', html_url: 'https://github.example/commit/commit-next' } }); }
     return response(404, {});
   };
   try {
@@ -67,7 +67,7 @@ test('GitHub article update uses current SHA, configured branch, and meaningful 
       published: true, coverImage: '', category: 'Engineering', readTime: '', seoTitle: '',
       seoDescription: '', body: 'Updated body', format: 'markdown',
     });
-    assert.deepEqual(result, { slug: 'updated-title', previousSlug: 'draft-title', sha: 'sha-next' });
+    assert.deepEqual(result, { slug: 'updated-title', previousSlug: 'draft-title', sha: 'sha-next', commitSha: 'commit-next', commitUrl: 'https://github.example/commit/commit-next' });
     assert.equal(put.payload.sha, 'sha-current');
     assert.equal(put.payload.branch, 'content');
     assert.equal(put.payload.message, 'content(posts): update updated-title');
@@ -149,11 +149,22 @@ test('server action invalidates the GitHub writing source and both changed slug 
     },
     'next/cache': { updateTag: tag => tags.push(tag), revalidatePath: path => paths.push(path) },
   })('src/app/admin/posts/actions.ts');
-  assert.deepEqual(await api.savePost({}), { id: 'new-slug', previousId: 'old-slug', sha: 'new-sha' });
+  assert.deepEqual(await api.savePost({}), { id: 'new-slug', previousId: 'old-slug', sha: 'new-sha', cacheInvalidated: true });
   assert.deepEqual(tags, ['writing-articles']);
   assert.ok(paths.includes('/writing/old-slug'));
   assert.ok(paths.includes('/writing/new-slug'));
   assert.ok(paths.includes('/writing'));
+});
+
+test('GitHub success remains distinct when public cache invalidation fails', async () => {
+  const api = loader({
+    '@/lib/writing/admin': { saveWritingPost: async () => ({ slug: 'posted', sha: 'file-sha', commitSha: 'commit-sha' }) },
+    'next/cache': { updateTag() { throw new Error('cache unavailable'); }, revalidatePath() {} },
+  })('src/app/admin/posts/actions.ts');
+  const result = await api.savePost({});
+  assert.equal(result.id, 'posted');
+  assert.equal(result.commitSha, 'commit-sha');
+  assert.equal(result.cacheInvalidated, false);
 });
 
 test('write configuration errors explain missing server-only GitHub token permissions', async () => {

@@ -20,9 +20,15 @@ async function markMessageReplied(
         .select("id")
         .maybeSingle();
 
-    if (error || !data) {
-        throw new Error("The email was accepted, but the inbox status could not be updated. Retry the same reply to reconcile it without sending another email.");
-    }
+    return !error && Boolean(data);
+}
+
+function refreshMessageInbox() {
+    try { revalidatePath("/admin/messages"); return true; } catch { return false; }
+}
+
+function refreshAdminInboxLayout() {
+    try { revalidatePath("/admin", "layout"); return true; } catch { return false; }
 }
 
 
@@ -187,9 +193,9 @@ export async function sendContactReply(input: {
         throw new Error("This reply key was already used for different content. Start a new reply.");
     }
     if (existing && existing.status !== "pending" && existing.status !== "failed") {
-        await markMessageReplied(supabase, contactMessageId);
-        revalidatePath("/admin/messages");
-        return { ok: true as const, status: existing.status, replyId: existing.id, duplicate: true };
+        const inboxUpdated = await markMessageReplied(supabase, contactMessageId);
+        const cacheInvalidated = refreshMessageInbox();
+        return { ok: true as const, status: existing.status, replyId: existing.id, duplicate: true, inboxUpdated, cacheInvalidated };
     }
 
     let replyId = existing?.id;
@@ -219,9 +225,9 @@ export async function sendContactReply(input: {
                 throw new Error("Could not safely resolve the duplicate reply submission.");
             }
             if (raced.status !== "pending" && raced.status !== "failed") {
-                await markMessageReplied(supabase, contactMessageId);
-                revalidatePath("/admin/messages");
-                return { ok: true as const, status: raced.status, replyId: raced.id, duplicate: true };
+                const inboxUpdated = await markMessageReplied(supabase, contactMessageId);
+                const cacheInvalidated = refreshMessageInbox();
+                return { ok: true as const, status: raced.status, replyId: raced.id, duplicate: true, inboxUpdated, cacheInvalidated };
             }
             replyId = raced.id;
         } else {
@@ -258,9 +264,9 @@ export async function sendContactReply(input: {
             .update({ status: "accepted", provider_message_id: result.data.id, failure_code: null, accepted_at: new Date().toISOString() })
             .eq("id", replyId);
         if (saveError) throw new Error("The provider accepted the reply, but its status could not be saved. Retry with the same reply form to safely reconcile it.");
-        await markMessageReplied(supabase, contactMessageId);
-        revalidatePath("/admin/messages");
-        return { ok: true as const, status: "accepted" as const, replyId, duplicate: false };
+        const inboxUpdated = await markMessageReplied(supabase, contactMessageId);
+        const cacheInvalidated = refreshMessageInbox();
+        return { ok: true as const, status: "accepted" as const, replyId, duplicate: false, inboxUpdated, cacheInvalidated };
     } catch (error) {
         if (error instanceof Error && (error.message.startsWith("The provider accepted") || error.message.startsWith("The email was accepted"))) throw error;
         await supabase.from("contact_message_replies").update({ status: "failed", failure_code: "send_error" }).eq("id", replyId);
@@ -310,8 +316,7 @@ export async function setMessageStatus(input: {
         throw new Error("Message not found or could not be updated.");
     }
 
-    revalidatePath("/admin", "layout");
-    return { ok: true as const };
+    return { ok: true as const, cacheInvalidated: refreshAdminInboxLayout() };
 }
 
 export async function deleteMessage(input: { id: string }) {
@@ -340,6 +345,5 @@ export async function deleteMessage(input: { id: string }) {
         throw new Error("Message not found or could not be deleted.");
     }
 
-    revalidatePath("/admin", "layout");
-    return { ok: true as const };
+    return { ok: true as const, cacheInvalidated: refreshAdminInboxLayout() };
 }

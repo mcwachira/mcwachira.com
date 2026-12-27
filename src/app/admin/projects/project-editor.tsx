@@ -13,6 +13,7 @@ import {
     uploadProjectMedia,
     type ProjectInput,
 } from "@/lib/projects.actions";
+import { finishAdminAction, startAdminAction } from "@/lib/admin/action-feedback";
 
 type ProjectRow = ProjectInput & {
 
@@ -234,6 +235,8 @@ export default function ProjectEditor({
             return;
         }
         setMediaError(null);
+        const feedbackId = `project-upload:${form.slug}`;
+        startAdminAction(feedbackId, "Uploading project image", "Saving the image to project media storage.");
         startTransition(async () => {
             const uploaded: { file: File; result: { url: string; path: string } }[] = [];
             try {
@@ -247,11 +250,13 @@ export default function ProjectEditor({
                     setData("images", [...existing, ...uploaded.map(({ file, result }) => ({ src: result.url, alt: file.name.replace(/\.[^.]+$/, "").replace(/[-_]+/g, " ") }))]);
                 }
                 setMessage(`${uploaded.length} image${uploaded.length === 1 ? "" : "s"} uploaded. Save the project to publish these references.`);
+                finishAdminAction(feedbackId, { title: "Project image uploaded", description: "The image is in storage. Save the project to attach the reference.", type: "success" });
             } catch (error) {
                 for (const { result } of uploaded) {
                     try { await deleteProjectMedia(result.url); } catch { /* orphan cleanup is best effort; server still blocks referenced objects */ }
                 }
                 setMediaError(error instanceof Error ? error.message : "Project image upload failed.");
+                finishAdminAction(feedbackId, { title: "Project image upload failed", description: error instanceof Error ? error.message : "Check the file and try again.", type: "error" });
             }
         });
     }
@@ -263,14 +268,18 @@ export default function ProjectEditor({
 
     function deleteUnusedImage(url: string) {
         setMediaError(null);
+        const feedbackId = `project-media-delete:${url}`;
+        startAdminAction(feedbackId, "Deleting project image", "Checking that no project still references this image.");
         startTransition(async () => {
             try {
                 await deleteProjectMedia(url);
                 removeGalleryImage(url);
                 if (stringValue(data, "image") === url) setData("image", undefined);
                 setMessage("Unused image deleted from project media storage.");
+                finishAdminAction(feedbackId, { title: "Project image deleted", description: "The image was removed from storage.", type: "success" });
             } catch (error) {
                 setMediaError(error instanceof Error ? error.message : "Project image could not be deleted.");
+                finishAdminAction(feedbackId, { title: "Project image was not deleted", description: error instanceof Error ? error.message : "Check image references and try again.", type: "error" });
             }
         });
     }
@@ -278,6 +287,10 @@ export default function ProjectEditor({
     function handleSave(event: React.FormEvent<HTMLFormElement>) {
         event.preventDefault();
         setMessage(null);
+        const originalState = initialProject?.state ?? "draft";
+        const stateChanged = !isNew && form.state !== originalState;
+        const feedbackId = `project-save:${form.slug}`;
+        startAdminAction(feedbackId, stateChanged ? form.state === "published" ? "Publishing project" : form.state === "archived" ? "Archiving project" : "Unpublishing project" : isNew ? "Creating project" : "Saving project", "Writing project changes to Supabase.");
 
         startTransition(async () => {
             try {
@@ -286,7 +299,10 @@ export default function ProjectEditor({
                     project: form,
                 });
 
-                setMessage("Saved successfully.");
+                const title = isNew ? "Project created" : stateChanged ? form.state === "published" ? "Project published" : form.state === "archived" ? "Project archived" : "Project unpublished" : "Project updated";
+                const description = result.cacheInvalidated ? "Supabase confirmed the project change and public cache refresh was requested." : "Supabase confirmed the project change, but public cache refresh failed.";
+                finishAdminAction(feedbackId, { title: result.cacheInvalidated ? title : `${title}; cache refresh failed`, description, type: result.cacheInvalidated ? "success" : "warning" });
+                setMessage(result.cacheInvalidated ? "Saved successfully." : "Saved successfully, but the public cache could not be refreshed. Refresh the public page after checking the project record.");
 
                 if (isNew || result.slug !== slug) {
                     router.replace(`/admin/projects/${result.slug}`);
@@ -294,6 +310,7 @@ export default function ProjectEditor({
                     router.refresh();
                 }
             } catch (error) {
+                finishAdminAction(feedbackId, { title: "Project was not saved", description: error instanceof Error ? error.message : "Could not save project.", type: "error" });
                 setMessage(
                     error instanceof Error
                         ? error.message
@@ -311,13 +328,17 @@ export default function ProjectEditor({
         }
 
         setMessage(null);
+        const feedbackId = `project-delete:${slug}`;
+        startAdminAction(feedbackId, "Deleting project", "Removing the project from Supabase.");
 
         startTransition(async () => {
             try {
-                await deleteProject(slug);
+                const result = await deleteProject(slug);
+                finishAdminAction(feedbackId, { title: result.cacheInvalidated ? "Project deleted" : "Project deleted; cache refresh failed", description: result.cacheInvalidated ? "Supabase confirmed the deletion." : "Supabase confirmed deletion, but public cache refresh failed.", type: result.cacheInvalidated ? "success" : "warning" });
                 router.push("/admin/projects");
                 router.refresh();
             } catch (error) {
+                finishAdminAction(feedbackId, { title: "Project was not deleted", description: error instanceof Error ? error.message : "Could not delete project.", type: "error" });
                 setMessage(
                     error instanceof Error
                         ? error.message

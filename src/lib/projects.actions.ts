@@ -85,6 +85,16 @@ export type ProjectInput = {
     data: Json;
 };
 
+function revalidateProject(slugs: string[]) {
+    const paths = ["/admin", "/admin/projects", "/", "/work", "/sitemap.xml", ...slugs.flatMap((slug) => [`/admin/projects/${slug}`, `/work/${slug}`])];
+    let ok = true;
+    try { updateTag("public-projects"); } catch { ok = false; }
+    for (const path of paths) {
+        try { revalidatePath(path); } catch { ok = false; }
+    }
+    return ok;
+}
+
 
 function validateProject(input: ProjectInput) {
     if (!input || typeof input !== "object") {
@@ -189,19 +199,8 @@ export async function saveProject(input: {
             throw new Error(`Could not update project: ${error.message}`);
         }
 
-        updateTag("public-projects");
-
-        revalidatePath("/admin");
-        revalidatePath("/admin/projects");
-        revalidatePath(`/admin/projects/${input.slug}`);
-        revalidatePath(`/admin/projects/${data.slug}`);
-        revalidatePath("/");
-        revalidatePath("/work");
-        revalidatePath("/sitemap.xml");
-        revalidatePath(`/work/${input.slug}`);
-        revalidatePath(`/work/${data.slug}`);
-
-        return { slug: data.slug };
+        const cacheInvalidated = revalidateProject([input.slug, data.slug]);
+        return { slug: data.slug, cacheInvalidated };
     }
 
     const insertPayload: ProjectInsert = project;
@@ -216,15 +215,8 @@ export async function saveProject(input: {
         throw new Error(`Could not create project: ${error.message}`);
     }
 
-    updateTag("public-projects");
-
-    revalidatePath("/admin");
-    revalidatePath("/admin/projects");
-    revalidatePath("/");
-    revalidatePath("/work");
-    revalidatePath("/sitemap.xml");
-
-    return { slug: data.slug };
+    const cacheInvalidated = revalidateProject([data.slug]);
+    return { slug: data.slug, cacheInvalidated };
 }
 
 export async function deleteProject(slug: string) {
@@ -249,14 +241,6 @@ export async function deleteProject(slug: string) {
         throw new Error("Project was not found or could not be deleted.");
     }
 
-    updateTag("public-projects");
-
-    revalidatePath("/admin");
-    revalidatePath("/admin/projects");
-    revalidatePath("/");
-    revalidatePath("/work");
-    revalidatePath("/sitemap.xml");
-    revalidatePath(`/work/${slug}`);
-
-    return { ok: true as const };
+    const cacheInvalidated = revalidateProject([slug]);
+    return { ok: true as const, cacheInvalidated };
 }

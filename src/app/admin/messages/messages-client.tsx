@@ -8,6 +8,7 @@ import {
     sendContactReply,
     setMessageStatus,
 } from "@/lib/contact-admin.actions";
+import { finishAdminAction, startAdminAction } from "@/lib/admin/action-feedback";
 
 type MessageStatus = "new" | "read" | "replied" | "archived";
 
@@ -50,7 +51,7 @@ type ContactReply = {
     accepted_at: string | null;
 };
 
-type ReplyDraft = { messageId: string; key: string; subject: string; body: string };
+type ReplyDraft = { messageId: string; key: string; subject: string; body: string; failed?: boolean };
 
 type Props = {
     initialMessageId?: string;
@@ -98,6 +99,13 @@ function getStatusClass(status: MessageStatus) {
     }
 }
 
+function getStatusLabel(message: ContactMessage) {
+    if (message.status === "new") return "Unread";
+    if (message.status !== "archived" && message.replies.some((reply) => ["accepted", "delayed", "delivered", "bounced", "complained", "suppressed"].includes(reply.status))) return "Replied";
+    if (message.status === "read") return "Awaiting reply";
+    return message.status;
+}
+
 export default function MessagesClient({ initialPage, initialMessageId }: Props) {
     const router = useRouter();
     const [selectedFilter, setSelectedFilter] = useState<
@@ -124,13 +132,15 @@ export default function MessagesClient({ initialPage, initialMessageId }: Props)
         const requestId = ++requestNumber.current;
         try {
             const result = await listMessages({ page: nextPage, status, search: query, sort: order });
-            if (requestId !== requestNumber.current) return;
+            if (requestId !== requestNumber.current) return false;
             setPageData(result);
             setPage(result.page);
+            return true;
         } catch (cause) {
             if (requestId === requestNumber.current) {
                 setError(cause instanceof Error ? cause.message : "Could not load messages.");
             }
+            return false;
         }
     }, []);
 
@@ -154,15 +164,19 @@ export default function MessagesClient({ initialPage, initialMessageId }: Props)
     function updateStatus(id: string, status: MessageStatus) {
         setError(null);
         setSuccess(null);
+        const feedbackId = `message-status:${id}`;
+        startAdminAction(feedbackId, "Updating message status", `Setting this message to ${status}.`);
 
         startTransition(async () => {
             try {
-                await setMessageStatus({ id, status });
-                await loadPage(page, selectedFilter, search, sortOrder);
+                const result = await setMessageStatus({ id, status });
+                const refreshed = await loadPage(page, selectedFilter, search, sortOrder);
                 router.refresh();
-
-                setSuccess("Message status updated.");
+                const synced = refreshed && result.cacheInvalidated;
+                finishAdminAction(feedbackId, { title: synced ? "Message status updated" : "Message status saved; refresh needs attention", description: synced ? `The message is now ${status}.` : "The database update succeeded, but an inbox cache or list refresh failed.", type: synced ? "success" : "warning" });
+                setSuccess(synced ? "Message status updated." : "Message status saved; refresh the inbox to see it.");
             } catch (cause) {
+                finishAdminAction(feedbackId, { title: "Message status was not updated", description: cause instanceof Error ? cause.message : "Could not update message.", type: "error" });
                 setError(
                     cause instanceof Error
                         ? cause.message
@@ -193,15 +207,20 @@ export default function MessagesClient({ initialPage, initialMessageId }: Props)
 
         setError(null);
         setSuccess(null);
+        const feedbackId = `message-delete:${id}`;
+        startAdminAction(feedbackId, "Deleting message", "Removing the message from the inbox.");
 
         startTransition(async () => {
             try {
-                await deleteMessage({ id });
-                await loadPage(page, selectedFilter, search, sortOrder);
+                const result = await deleteMessage({ id });
+                const refreshed = await loadPage(page, selectedFilter, search, sortOrder);
                 router.refresh();
                 setExpandedId(null);
-                setSuccess("Message deleted.");
+                const synced = refreshed && result.cacheInvalidated;
+                finishAdminAction(feedbackId, { title: synced ? "Message deleted" : "Message deleted; refresh needs attention", description: synced ? "The inbox was refreshed." : "The message was deleted, but an inbox cache or list refresh failed.", type: synced ? "success" : "warning" });
+                setSuccess(synced ? "Message deleted." : "Message deleted; refresh the inbox to update the list.");
             } catch (cause) {
+                finishAdminAction(feedbackId, { title: "Message was not deleted", description: cause instanceof Error ? cause.message : "Could not delete message.", type: "error" });
                 setError(
                     cause instanceof Error
                         ? cause.message
@@ -224,6 +243,7 @@ export default function MessagesClient({ initialPage, initialMessageId }: Props)
         setReplyDraft((current) => current ? {
             ...current,
             [field]: value,
+            ...(current.failed ? { key: crypto.randomUUID(), failed: false } : {}),
         } : null);
     }
 
@@ -233,6 +253,8 @@ export default function MessagesClient({ initialPage, initialMessageId }: Props)
         setError(null);
         setSuccess(null);
         const draft = replyDraft;
+        const feedbackId = `message-reply:${draft.key}`;
+        startAdminAction(feedbackId, "Sending reply", "Submitting the reply to the email provider.");
 
         startTransition(async () => {
             try {
@@ -244,14 +266,21 @@ export default function MessagesClient({ initialPage, initialMessageId }: Props)
                 });
                 if (!result.ok) {
                     setError(result.message);
+                    finishAdminAction(feedbackId, { title: "Reply was not accepted", description: result.message, type: "error" });
+                    setReplyDraft((current) => current?.key === draft.key ? { ...current, failed: true } : current);
                     return;
                 }
-                await loadPage(page, selectedFilter, search, sortOrder);
+                const refreshed = await loadPage(page, selectedFilter, search, sortOrder);
                 router.refresh();
                 setReplyDraft(null);
-                setSuccess("Reply accepted by the email provider. Delivery has not been confirmed.");
+                const fullySynced = result.inboxUpdated && result.cacheInvalidated && refreshed;
+                const description = fullySynced ? "The provider accepted the email. Delivery has not been confirmed." : `The provider accepted the email, but ${!result.inboxUpdated ? "the conversation status could not be updated" : !result.cacheInvalidated ? "inbox cache refresh failed" : "the inbox list did not refresh"}. Delivery has not been confirmed.`;
+                finishAdminAction(feedbackId, { title: fullySynced ? "Reply accepted by email provider" : "Reply accepted; inbox update needs attention", description, type: fullySynced ? "success" : "warning" });
+                setSuccess(description);
             } catch (cause) {
-                setError(cause instanceof Error ? cause.message : "Could not send the reply.");
+                const description = cause instanceof Error ? cause.message : "Could not send the reply.";
+                setError(description);
+                finishAdminAction(feedbackId, { title: "Reply needs reconciliation", description, type: "error" });
             }
         });
     }
@@ -392,7 +421,7 @@ export default function MessagesClient({ initialPage, initialMessageId }: Props)
                                                 <span
                                                     className={`rounded-full px-2 py-1 text-xs capitalize ${getStatusClass(message.status)}`}
                                                 >
-                                                    {message.status}
+                                                    {getStatusLabel(message)}
                                                 </span>
                                             </div>
 

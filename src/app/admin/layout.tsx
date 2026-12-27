@@ -3,6 +3,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { createClient } from "@/integrations/supabase/server";
+import { Toaster } from "@/components/ui/toast";
 import { signOutAdmin } from "./actions";
 
 export const metadata = {
@@ -148,8 +149,11 @@ export default function AdminLayout({
     children: React.ReactNode;
 }>) {
     return (
-        <Suspense fallback={<AdminFallback />}>
-            <AdminContent>{children}</AdminContent>
-        </Suspense>
+        <>
+            <Suspense fallback={<AdminFallback />}>
+                <AdminContent>{children}</AdminContent>
+            </Suspense>
+            <Toaster />
+        </>
     );
 }

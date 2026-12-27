@@ -6,22 +6,29 @@ import { deleteWritingPost, saveWritingPost, type WritingPostInput } from "@/lib
 export type PostInput = WritingPostInput & { id?: string; expectedSha?: string };
 
 function revalidateWriting(previousSlug?: string, nextSlug?: string) {
-    updateTag("writing-articles");
-    revalidatePath("/");
-    revalidatePath("/writing");
-    revalidatePath("/admin/posts");
-    if (previousSlug) revalidatePath(`/writing/${previousSlug}`);
-    if (nextSlug) revalidatePath(`/writing/${nextSlug}`);
+    const refresh = [
+        () => updateTag("writing-articles"),
+        () => revalidatePath("/"),
+        () => revalidatePath("/writing"),
+        () => revalidatePath("/admin/posts"),
+        ...(previousSlug ? [() => revalidatePath(`/writing/${previousSlug}`)] : []),
+        ...(nextSlug ? [() => revalidatePath(`/writing/${nextSlug}`)] : []),
+    ];
+    let ok = true;
+    for (const invalidate of refresh) {
+        try { invalidate(); } catch { ok = false; }
+    }
+    return ok;
 }
 
 export async function savePost(input: PostInput) {
     const result = await saveWritingPost(input);
-    revalidateWriting(result.previousSlug, result.slug);
-    return { id: result.slug, previousId: result.previousSlug, sha: result.sha };
+    const cacheInvalidated = revalidateWriting(result.previousSlug, result.slug);
+    return { id: result.slug, previousId: result.previousSlug, sha: result.sha, ...(result.commitSha ? { commitSha: result.commitSha } : {}), ...(result.commitUrl ? { commitUrl: result.commitUrl } : {}), cacheInvalidated };
 }
 
 export async function deletePost(input: { id: string; expectedSha: string }) {
     const result = await deleteWritingPost({ slug: input.id, expectedSha: input.expectedSha });
-    revalidateWriting(result.slug);
-    return { ok: true as const };
+    const cacheInvalidated = revalidateWriting(result.slug);
+    return { ok: true as const, cacheInvalidated };
 }

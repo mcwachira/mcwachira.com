@@ -16,6 +16,7 @@ export default function AuthForm({ callbackError = false, passwordUpdated = fals
     const [password, setPassword] = useState("");
     const [busy, setBusy] = useState(false);
     const [msg, setMsg] = useState<string | null>(callbackError ? "Sign-in could not be completed. Please try signing in again." : passwordUpdated ? "Your password has been updated. Sign in with your new password." : null);
+    const [msgError, setMsgError] = useState(callbackError);
 
     useEffect(() => {
         let active = true;
@@ -50,13 +51,20 @@ export default function AuthForm({ callbackError = false, passwordUpdated = fals
 
         setBusy(true);
         setMsg(null);
+        setMsgError(false);
 
         try {
             if (mode === "recover") {
-                await supabase.auth.resetPasswordForEmail(email, {
+                const { error } = await supabase.auth.resetPasswordForEmail(email, {
                     redirectTo: getPasswordRecoveryRedirectUrl(window.location.origin),
                 });
+                if (error) {
+                    setMsgError(true);
+                    setMsg("Password reset could not be started. Try again shortly.");
+                    return;
+                }
                 // Keep the response identical for known and unknown email addresses.
+                setMsgError(false);
                 setMsg("If an account exists for that email, a password reset link will arrive shortly.");
                 return;
             }
@@ -67,16 +75,17 @@ export default function AuthForm({ callbackError = false, passwordUpdated = fals
             });
 
             if (result.error) {
-                setMsg(result.error.message);
+                setMsg("Sign-in failed. Check your email and password, then try again.");
+                setMsgError(true);
                 return;
             }
+            setMsg("Signed in. Opening administration…");
 
-        } catch (error) {
+        } catch {
+            setMsgError(true);
             setMsg(mode === "recover"
-                ? "If an account exists for that email, a password reset link will arrive shortly."
-                : error instanceof Error
-                    ? error.message
-                    : "Something went wrong. Please try again.");
+                ? "Password reset could not be started. Try again shortly."
+                : "Sign-in could not be completed. Please try again.");
         } finally {
             setBusy(false);
         }
@@ -85,6 +94,7 @@ export default function AuthForm({ callbackError = false, passwordUpdated = fals
     async function google() {
         setBusy(true);
         setMsg(null);
+        setMsgError(false);
 
         try {
             const { error } = await supabase.auth.signInWithOAuth({
@@ -95,15 +105,13 @@ export default function AuthForm({ callbackError = false, passwordUpdated = fals
             });
 
             if (error) {
-                setMsg(error.message);
+                setMsg("Google sign-in could not be started. Please try again.");
+                setMsgError(true);
                 setBusy(false);
             }
-        } catch (error) {
-            setMsg(
-                error instanceof Error
-                    ? error.message
-                    : "Google sign-in could not be started.",
-            );
+        } catch {
+            setMsgError(true);
+            setMsg("Google sign-in could not be started. Please try again.");
             setBusy(false);
         }
     }
@@ -177,7 +185,7 @@ export default function AuthForm({ callbackError = false, passwordUpdated = fals
                     <p
                         role="status"
                         aria-live="polite"
-                        className="mt-3 text-sm text-destructive"
+                    className={`mt-3 text-sm ${msgError ? "text-destructive" : "text-muted-foreground"}`}
                     >
                         {msg}
                     </p>

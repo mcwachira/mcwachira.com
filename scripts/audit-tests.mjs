@@ -313,7 +313,11 @@ test('admin contact reply uses persisted idempotency, inbound Reply-To and Resen
     assert.equal(first.ok, true);
     assert.equal(first.status, 'accepted');
     failMessageStatusUpdate = true;
-    await assert.rejects(api.sendContactReply(input), /email was accepted, but the inbox status could not be updated/);
+    const partial = await api.sendContactReply(input);
+    assert.equal(partial.ok, true);
+    assert.equal(partial.duplicate, true);
+    assert.equal(partial.inboxUpdated, false);
+    assert.equal(partial.cacheInvalidated, true);
     failMessageStatusUpdate = false;
     const repeated = await api.sendContactReply(input);
     assert.equal(repeated.duplicate, true);
@@ -438,7 +442,7 @@ test('GitHub post creation uses configured branch and server-authenticated conte
   try {
     const api=loader({'@/integrations/supabase/admin':{getAdminClient:async()=>({})}})('src/app/admin/posts/actions.ts');
     const result=await api.savePost({title:'Fixture',slug:'fixture',description:'Fixture article',date:'2026-12-20',updatedAt:'',tags:[],published:false,coverImage:'',category:'',readTime:'',seoTitle:'',seoDescription:'',body:'Body',format:'markdown'});
-    assert.deepEqual(result,{id:'fixture',previousId:undefined,sha:'created-sha'});
+    assert.deepEqual(result,{id:'fixture',previousId:undefined,sha:'created-sha',cacheInvalidated:true});
     assert.match(write.url,/contents\/posts\/fixture\.md$/);
     const payload=JSON.parse(write.init.body);
     assert.equal(payload.branch,'fixture-branch');
