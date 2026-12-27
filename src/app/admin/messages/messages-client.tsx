@@ -1,8 +1,11 @@
 "use client";
 
-import { useMemo, useState, useTransition } from "react";
+import { useCallback, useEffect, useRef, useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
 import {
     deleteMessage,
+    listMessages,
+    sendContactReply,
     setMessageStatus,
 } from "@/lib/contact-admin.actions";
 
@@ -20,10 +23,44 @@ type ContactMessage = {
     status: MessageStatus;
     read?: boolean;
     created_at: string;
+    notification_status: "pending" | "accepted" | "delayed" | "delivered" | "bounced" | "complained" | "failed" | "suppressed" | null;
+    notification_failure_code: string | null;
+    replies: ContactReply[];
+    inboundReplies: ContactInboundReply[];
 };
 
+type ContactInboundReply = {
+    id: string;
+    provider_email_id: string;
+    from_email: string;
+    subject: string;
+    body: string;
+    received_at: string;
+};
+
+type ContactReply = {
+    id: string;
+    recipient: string;
+    subject: string;
+    body: string;
+    status: "pending" | "accepted" | "delayed" | "delivered" | "bounced" | "complained" | "failed" | "suppressed";
+    provider_message_id: string | null;
+    failure_code: string | null;
+    created_at: string;
+    accepted_at: string | null;
+};
+
+type ReplyDraft = { messageId: string; key: string; subject: string; body: string };
+
 type Props = {
-    messages: ContactMessage[];
+    initialMessageId?: string;
+    initialPage: {
+        messages: ContactMessage[];
+        page: number;
+        pageSize: number;
+        total: number;
+        counts: Record<"all" | MessageStatus, number>;
+    };
 };
 
 const filters: Array<"all" | MessageStatus> = [
@@ -61,7 +98,8 @@ function getStatusClass(status: MessageStatus) {
     }
 }
 
-export default function MessagesClient({ messages }: Props) {
+export default function MessagesClient({ initialPage, initialMessageId }: Props) {
+    const router = useRouter();
     const [selectedFilter, setSelectedFilter] = useState<
         "all" | MessageStatus
     >("all");
@@ -69,27 +107,49 @@ export default function MessagesClient({ messages }: Props) {
     const [pending, startTransition] = useTransition();
     const [error, setError] = useState<string | null>(null);
     const [success, setSuccess] = useState<string | null>(null);
-    const [expandedId, setExpandedId] = useState<string | null>(null);
-    const [items, setItems] = useState(messages);
+    const [expandedId, setExpandedId] = useState<string | null>(initialMessageId ?? null);
+    const [pageData, setPageData] = useState(initialPage);
+    const [replyDraft, setReplyDraft] = useState<ReplyDraft | null>(null);
+    const [search, setSearch] = useState(initialMessageId ?? "");
+    const [sortOrder, setSortOrder] = useState<"newest" | "oldest">("newest");
+    const [page, setPage] = useState(initialPage.page);
+    const requestNumber = useRef(0);
 
-    const counts = useMemo(
-        () => ({
-            all: items.length,
-            new: items.filter((item) => item.status === "new").length,
-            read: items.filter((item) => item.status === "read").length,
-            replied: items.filter((item) => item.status === "replied").length,
-            archived: items.filter((item) => item.status === "archived").length,
-        }),
-        [items],
-    );
+    const loadPage = useCallback(async (
+        nextPage: number,
+        status: "all" | MessageStatus,
+        query: string,
+        order: "newest" | "oldest",
+    ) => {
+        const requestId = ++requestNumber.current;
+        try {
+            const result = await listMessages({ page: nextPage, status, search: query, sort: order });
+            if (requestId !== requestNumber.current) return;
+            setPageData(result);
+            setPage(result.page);
+        } catch (cause) {
+            if (requestId === requestNumber.current) {
+                setError(cause instanceof Error ? cause.message : "Could not load messages.");
+            }
+        }
+    }, []);
 
-    const visibleMessages = useMemo(
-        () =>
-            selectedFilter === "all"
-                ? items
-                : items.filter((item) => item.status === selectedFilter),
-        [items, selectedFilter],
-    );
+    useEffect(() => {
+        const timer = window.setInterval(() => {
+            void loadPage(page, selectedFilter, search, sortOrder);
+        }, 60_000);
+        return () => window.clearInterval(timer);
+    }, [loadPage, page, selectedFilter, search, sortOrder]);
+
+    useEffect(() => {
+        const timer = window.setTimeout(() => void loadPage(page, selectedFilter, search, sortOrder), 250);
+        return () => window.clearTimeout(timer);
+    }, [loadPage, page, selectedFilter, search, sortOrder]);
+
+    const items = pageData.messages;
+    const counts = pageData.counts;
+    const pageCount = Math.max(1, Math.ceil(pageData.total / pageData.pageSize));
+    const visibleMessages = items;
 
     function updateStatus(id: string, status: MessageStatus) {
         setError(null);
@@ -98,18 +158,8 @@ export default function MessagesClient({ messages }: Props) {
         startTransition(async () => {
             try {
                 await setMessageStatus({ id, status });
-
-                setItems((current) =>
-                    current.map((item) =>
-                        item.id === id
-                            ? {
-                                ...item,
-                                status,
-                                read: status !== "new",
-                            }
-                            : item,
-                    ),
-                );
+                await loadPage(page, selectedFilter, search, sortOrder);
+                router.refresh();
 
                 setSuccess("Message status updated.");
             } catch (cause) {
@@ -147,11 +197,8 @@ export default function MessagesClient({ messages }: Props) {
         startTransition(async () => {
             try {
                 await deleteMessage({ id });
-
-                setItems((current) =>
-                    current.filter((item) => item.id !== id),
-                );
-
+                await loadPage(page, selectedFilter, search, sortOrder);
+                router.refresh();
                 setExpandedId(null);
                 setSuccess("Message deleted.");
             } catch (cause) {
@@ -164,17 +211,49 @@ export default function MessagesClient({ messages }: Props) {
         });
     }
 
-    function replyToMessage(message: ContactMessage) {
-        const subject = encodeURIComponent(
-            "Re: Your enquiry to Charles Wachira",
-        );
+    function startReply(message: ContactMessage) {
+        setReplyDraft({
+            messageId: message.id,
+            key: crypto.randomUUID(),
+            subject: "Re: Your enquiry to Charles Wachira",
+            body: `Hi ${message.name},\n\n\n\nRegards,\nCharles`,
+        });
+    }
 
-        const body = encodeURIComponent(
-            `Hi ${message.name},\n\n\n\nRegards,\nCharles`,
-        );
+    function updateReply(field: "subject" | "body", value: string) {
+        setReplyDraft((current) => current ? {
+            ...current,
+            [field]: value,
+        } : null);
+    }
 
-        window.location.href =
-            `mailto:${message.email}?subject=${subject}&body=${body}`;
+    function submitReply(event: React.FormEvent<HTMLFormElement>) {
+        event.preventDefault();
+        if (!replyDraft) return;
+        setError(null);
+        setSuccess(null);
+        const draft = replyDraft;
+
+        startTransition(async () => {
+            try {
+                const result = await sendContactReply({
+                    contactMessageId: draft.messageId,
+                    idempotencyKey: draft.key,
+                    subject: draft.subject,
+                    body: draft.body,
+                });
+                if (!result.ok) {
+                    setError(result.message);
+                    return;
+                }
+                await loadPage(page, selectedFilter, search, sortOrder);
+                router.refresh();
+                setReplyDraft(null);
+                setSuccess("Reply accepted by the email provider. Delivery has not been confirmed.");
+            } catch (cause) {
+                setError(cause instanceof Error ? cause.message : "Could not send the reply.");
+            }
+        });
     }
 
     return (
@@ -194,7 +273,8 @@ export default function MessagesClient({ messages }: Props) {
                     <button
                         key={filter}
                         type="button"
-                        onClick={() => setSelectedFilter(filter)}
+                        aria-pressed={selectedFilter === filter}
+                        onClick={() => { setSelectedFilter(filter); setPage(1); }}
                         className={`rounded-lg border p-4 text-left transition-colors ${
                             selectedFilter === filter
                                 ? "border-foreground"
@@ -211,6 +291,23 @@ export default function MessagesClient({ messages }: Props) {
                     </button>
                 ))}
             </section>
+
+            <div className="grid gap-3 sm:grid-cols-[1fr_auto]">
+                <label className="sr-only" htmlFor="message-search">Search messages</label>
+                <input
+                    id="message-search"
+                    type="search"
+                    value={search}
+                    onChange={(event) => { setSearch(event.target.value); setPage(1); }}
+                    placeholder="Search sender, email, message or ID"
+                    className="min-w-0 rounded-md border bg-background px-3 py-2 text-sm"
+                />
+                <label className="sr-only" htmlFor="message-sort">Sort messages</label>
+                <select id="message-sort" value={sortOrder} onChange={(event) => { setSortOrder(event.target.value as "newest" | "oldest"); setPage(1); }} className="rounded-md border bg-background px-3 py-2 text-sm">
+                    <option value="newest">Newest first</option>
+                    <option value="oldest">Oldest first</option>
+                </select>
+            </div>
 
             {error && (
                 <div
@@ -237,8 +334,8 @@ export default function MessagesClient({ messages }: Props) {
                         </h2>
 
                         <p className="mt-1 text-sm text-muted-foreground">
-                            {visibleMessages.length} message
-                            {visibleMessages.length === 1 ? "" : "s"}
+                            {pageData.total} matching message
+                            {pageData.total === 1 ? "" : "s"}
                         </p>
                     </div>
                 </div>
@@ -255,6 +352,24 @@ export default function MessagesClient({ messages }: Props) {
                     <div className="divide-y">
                         {visibleMessages.map((message) => {
                             const expanded = expandedId === message.id;
+                            const conversation = [
+                                ...message.replies.map((reply) => ({
+                                    id: `outbound-${reply.id}`,
+                                    direction: "outbound" as const,
+                                    subject: reply.subject,
+                                    body: reply.body,
+                                    timestamp: reply.created_at,
+                                    status: reply.status,
+                                })),
+                                ...message.inboundReplies.map((reply) => ({
+                                    id: `inbound-${reply.id}`,
+                                    direction: "inbound" as const,
+                                    subject: reply.subject,
+                                    body: reply.body,
+                                    timestamp: reply.received_at,
+                                    from: reply.from_email,
+                                })),
+                            ].sort((first, second) => first.timestamp.localeCompare(second.timestamp));
 
                             return (
                                 <article
@@ -319,6 +434,28 @@ export default function MessagesClient({ messages }: Props) {
                                                 </p>
                                             </div>
 
+                                            {message.notification_status && (
+                                                <p className="text-xs text-muted-foreground">
+                                                    Administrator notification: {message.notification_status === "accepted" ? "accepted by email provider; delivery unconfirmed" : message.notification_status}
+                                                    {message.notification_failure_code ? ` (${message.notification_failure_code})` : ""}
+                                                </p>
+                                            )}
+
+                                            {conversation.length > 0 && (
+                                                <section aria-label="Reply history" className="space-y-3 border-t pt-4">
+                                                    <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Conversation</h3>
+                                                    {conversation.map((reply) => (
+                                                        <article key={reply.id} className="border-l-2 pl-3">
+                                                            <p className="text-xs text-muted-foreground">
+                                                                {formatDate(reply.timestamp)} · {reply.direction === "outbound" ? "Sent by Charles" : `Reply from ${reply.from}`} · {reply.direction === "outbound" ? (reply.status === "accepted" ? "Accepted by email provider; delivery unconfirmed" : reply.status === "pending" ? "Sending" : reply.status) : "Received"}
+                                                            </p>
+                                                            <p className="mt-1 text-sm font-medium">{reply.subject}</p>
+                                                            <p className="mt-1 whitespace-pre-wrap text-sm leading-6">{reply.body}</p>
+                                                        </article>
+                                                    ))}
+                                                </section>
+                                            )}
+
                                             {(message.company ||
                                                 message.project_type ||
                                                 message.timeline ||
@@ -364,11 +501,11 @@ export default function MessagesClient({ messages }: Props) {
                                                     type="button"
                                                     disabled={pending}
                                                     onClick={() =>
-                                                        replyToMessage(message)
+                                                        startReply(message)
                                                     }
                                                     className="rounded-md bg-primary px-3 py-2 text-sm text-primary-foreground disabled:opacity-50"
                                                 >
-                                                    Reply by email
+                                                    Reply in dashboard
                                                 </button>
 
                                                 <select
@@ -421,12 +558,56 @@ export default function MessagesClient({ messages }: Props) {
                                                     Delete
                                                 </button>
                                             </div>
+
+                                            {replyDraft?.messageId === message.id && (
+                                                <form onSubmit={submitReply} className="space-y-3 border-t pt-4">
+                                                    <p className="text-sm text-muted-foreground">To: {message.name} &lt;{message.email}&gt;</p>
+                                                    <div className="space-y-1.5">
+                                                        <label htmlFor={`reply-subject-${message.id}`} className="text-sm font-medium">Subject</label>
+                                                        <input
+                                                            id={`reply-subject-${message.id}`}
+                                                            value={replyDraft.subject}
+                                                            onChange={(event) => updateReply("subject", event.target.value)}
+                                                            maxLength={200}
+                                                            required
+                                                            className="w-full rounded-md border bg-background px-3 py-2 text-sm"
+                                                        />
+                                                    </div>
+                                                    <div className="space-y-1.5">
+                                                        <label htmlFor={`reply-body-${message.id}`} className="text-sm font-medium">Reply</label>
+                                                        <textarea
+                                                            id={`reply-body-${message.id}`}
+                                                            value={replyDraft.body}
+                                                            onChange={(event) => updateReply("body", event.target.value)}
+                                                            maxLength={20000}
+                                                            required
+                                                            rows={7}
+                                                            className="w-full rounded-md border bg-background px-3 py-2 text-sm"
+                                                        />
+                                                    </div>
+                                                    <div className="flex flex-wrap gap-2">
+                                                        <button type="submit" disabled={pending} className="rounded-md bg-primary px-3 py-2 text-sm text-primary-foreground disabled:opacity-50">
+                                                            {pending ? "Sending…" : "Send reply"}
+                                                        </button>
+                                                        <button type="button" disabled={pending} onClick={() => setReplyDraft(null)} className="rounded-md border px-3 py-2 text-sm disabled:opacity-50">Cancel</button>
+                                                    </div>
+                                                </form>
+                                            )}
                                         </div>
                                     )}
                                 </article>
                             );
                         })}
                     </div>
+                )}
+                {pageData.total > pageData.pageSize && (
+                    <nav aria-label="Message pages" className="flex flex-wrap items-center justify-between gap-3 border-t p-4">
+                        <p className="text-sm text-muted-foreground">Page {page} of {pageCount}</p>
+                        <div className="flex gap-2">
+                            <button type="button" disabled={page <= 1} onClick={() => setPage((current) => current - 1)} className="rounded-md border px-3 py-2 text-sm disabled:opacity-50">Previous</button>
+                            <button type="button" disabled={page >= pageCount} onClick={() => setPage((current) => current + 1)} className="rounded-md border px-3 py-2 text-sm disabled:opacity-50">Next</button>
+                        </div>
+                    </nav>
                 )}
             </section>
         </div>

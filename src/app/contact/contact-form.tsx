@@ -25,7 +25,7 @@ export default function ContactForm() {
 
     const [errors, setErrors] = useState<FieldErrors>({});
     const [sent, setSent] = useState(false);
-    const [emailSent, setEmailSent] = useState(false);
+    const [emailAccepted, setEmailAccepted] = useState(false);
     const [busy, setBusy] = useState(false);
     const [failed, setFailed] = useState<string | null>(null);
 
@@ -99,8 +99,9 @@ export default function ContactForm() {
                 return;
             }
 
-            setEmailSent(result.emailSent);
+            setEmailAccepted(result.emailAccepted);
             setSent(true);
+            window.dispatchEvent(new Event("portfolio-contact-submitted"));
         } catch {
             setFailed("Your message could not be sent. Please try again, or use the email link.");
         } finally {
@@ -127,9 +128,9 @@ export default function ContactForm() {
                     </div>
 
                     <p className="col-span-2 mt-5 leading-relaxed text-muted-foreground md:col-span-6 lg:col-span-4 lg:mt-0 lg:self-end">
-                        I take on software systems, business applications,
-                        integrations, automation and full technical delivery
-                        from architecture through handover.
+                        Tell me what your team needs the software to handle.
+                        I can take on the architecture, integrations,
+                        automation and implementation through handover.
                     </p>
                 </div>
             </section>
@@ -156,10 +157,14 @@ export default function ContactForm() {
                                 , usually within two working days.
                             </p>
 
-                            {!emailSent && (
+                            {emailAccepted ? (
                                 <p className="mt-3 text-sm text-muted-foreground">
-                                    The enquiry was saved, but the email
-                                    notification could not be delivered.
+                                    The notification was accepted by the email provider; final delivery has not been confirmed.
+                                </p>
+                            ) : (
+                                <p className="mt-3 text-sm text-muted-foreground">
+                                    The enquiry was saved, but the notification
+                                    was not accepted by the email provider.
                                     You can also reach me directly at{" "}
                                     <a
                                         href={`mailto:${profile.email}`}
@@ -171,12 +176,6 @@ export default function ContactForm() {
                                 </p>
                             )}
 
-                            <p
-                                aria-live="polite"
-                                className="mt-4 font-mono text-xs text-muted-foreground"
-                            >
-                                Nothing further is needed from you on this page.
-                            </p>
                         </div>
                     ) : (
                         <form
@@ -374,7 +373,7 @@ export default function ContactForm() {
                         href={`mailto:${profile.email}?subject=${encodeURIComponent("Booking a call")}`}
                         className="press edge mt-6 inline-block bg-background px-5 py-3 font-mono text-xs uppercase tracking-[0.14em]"
                     >
-                        Book a call
+                        Email to arrange a call
                     </a>
                 </aside>
             </section>
@@ -385,16 +384,14 @@ export default function ContactForm() {
                         <p className="label">02 / Quick answers</p>
 
                         <h2 className="fluid-section mt-3 font-bold">
-                            Ask before you write
+                            Questions before you contact me
                         </h2>
 
                         <p className="mt-4 max-w-prose text-sm leading-relaxed text-muted-foreground">
-                            Not sure whether the fit is right? Ask this
-                            assistant about my experience, the systems I&apos;ve
-                            delivered, or how I approach a build. It answers
-                            only from what is published on this site. For
-                            anything commercial or confidential, use the form
-                            above.
+                            Ask the assistant about my experience, delivered
+                            systems or approach to new work. It uses only
+                            information published on this site. Use the form
+                            above for project details or confidential matters.
                         </p>
                     </div>
 
