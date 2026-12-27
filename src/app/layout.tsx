@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import { ThemeProvider } from "@/components/theme-provider";
+import AnalyticsConsent from "@/components/analytics-consent";
 import {
   Archivo,
   Space_Grotesk,
@@ -72,6 +74,9 @@ export default function RootLayout({
       >
           {children}
       </ThemeProvider>
+      <Suspense fallback={null}>
+        <AnalyticsConsent />
+      </Suspense>
       </body>
       </html>
   );
