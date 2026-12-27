@@ -13,8 +13,9 @@ export const metadata = {
 
 const navigation = [
     { label: "Overview", href: "/admin" },
+    { label: "Analytics", href: "/admin/analytics" },
     { label: "Projects", href: "/admin/projects" },
-    { label: "Posts", href: "/admin/posts" },
+    { label: "Writing", href: "/admin/posts" },
     { label: "Messages", href: "/admin/messages" },
     { label: "Settings", href: "/admin/settings" },
 ];
@@ -47,6 +48,15 @@ async function AdminContent({
         throw new Error(
             `Could not verify administrator access: ${roleError.message}`,
         );
+    }
+
+    let unreadMessages = 0;
+    if (isAdmin) {
+        const { count, error: messageCountError } = await supabase
+            .from("contact_messages")
+            .select("id", { count: "exact", head: true })
+            .eq("status", "new");
+        if (!messageCountError) unreadMessages = count ?? 0;
     }
 
     return (
@@ -88,13 +98,18 @@ async function AdminContent({
                     aria-label="Admin navigation"
                     className="mb-8 flex flex-wrap gap-2 border-b pb-4"
                 >
-                    {navigation.map((item) => (
+                            {navigation.map((item) => (
                         <Link
                             key={item.href}
                             href={item.href}
                             className="rounded-md px-3 py-2 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                         >
-                            {item.label}
+                                    {item.label}
+                                    {item.href === "/admin/messages" && unreadMessages > 0 && (
+                                        <span className="ml-2 inline-flex min-w-5 items-center justify-center rounded-full bg-accent px-1.5 py-0.5 text-xs font-semibold text-accent-foreground" aria-label={`${unreadMessages} unread messages`}>
+                                            {unreadMessages > 99 ? "99+" : unreadMessages}
+                                        </span>
+                                    )}
                         </Link>
                     ))}
                 </nav>

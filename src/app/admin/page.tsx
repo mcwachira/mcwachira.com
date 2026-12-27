@@ -234,9 +234,9 @@ export default async function AdminDashboardPage() {
                             href="/admin/posts"
                             className="rounded-md border p-4 transition-colors hover:bg-muted"
                         >
-                            <p className="font-medium">Manage posts</p>
+                            <p className="font-medium">Manage writing</p>
                             <p className="mt-1 text-sm text-muted-foreground">
-                                Manage stored article records.
+                                Manage GitHub-backed Markdown and MDX articles.
                             </p>
                         </Link>
 
