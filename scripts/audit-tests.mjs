@@ -1,7 +1,7 @@
 // Run with node --test scripts/audit-tests.mjs. No production services are called.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { loader } from './test-loader.mjs';
 
 const markdown = (extra = '', body = '## Details\n\nA useful article.\n\n- First\n- Second\n\n[Docs](https://example.com)\n\n```js\nconst answer = 42;\n```') => `---\ntitle: Test article\nslug: canonical-slug\ndescription: Test description\ndate: 2026-11-01\npublished: true\n${extra}\n---\n${body}`;
@@ -83,7 +83,7 @@ test('project optional arrays default safely and unsafe URLs fail validation', (
   assert.throws(() => engineeringDataSchema.parse({ image: 'https://example.com/demo.webp' }));
   assert.throws(() => engineeringDataSchema.parse({ image: '/images/../secret.webp' }));
 });
-test('ZohoArmco enterprise projects and publication SQL stay complete and synchronized', () => {
+test('ZohoArmco application projects stay complete and correctly configured', () => {
   const { zohoArmcoProjects } = loader()('src/data/site.ts');
   const expectedSlugs = [
     'zoho-armco-middleware',
@@ -106,7 +106,19 @@ test('ZohoArmco enterprise projects and publication SQL stay complete and synchr
     assert.deepEqual([...project.caseStudy.relatedSlugs].sort(), expectedSlugs.filter(slug => slug !== project.slug).sort());
   }
 
-  const sql = readFileSync(new URL('../docs/supabase/zoho-armco-projects.sql', import.meta.url), 'utf8');
+  const dashboard = zohoArmcoProjects.find(project => project.slug === 'zoho-armco-dashboard');
+  assert.equal(dashboard.live, 'https://zoho-armco-dashboard.vercel.app');
+  assert.equal(dashboard.image, '/images/projects/zoho-armco/dashboard-overview.webp');
+  assert.equal(dashboard.imageAlt, 'ZohoArmco Dashboard interface showing fiscalization operations, document monitoring and system navigation; live operational diagnostics are redacted.');
+  assert.equal(dashboard.accessNote, 'Completed production application — authorized access required.');
+});
+
+const zohoArmcoSqlUrl = new URL('../docs/supabase/zoho-armco-projects.sql', import.meta.url);
+test('local ZohoArmco publication SQL stays synchronized with application projects', {
+  skip: existsSync(zohoArmcoSqlUrl) ? false : 'The SQL file is intentionally ignored locally and is unavailable in this checkout.',
+}, () => {
+  const { zohoArmcoProjects } = loader()('src/data/site.ts');
+  const sql = readFileSync(zohoArmcoSqlUrl, 'utf8');
   const rows = sql.split(/\r?\n/).filter(line => /^\s+\('zoho-armco-.*', 'engineering', 'published',/.test(line)).map(line => {
     const match = line.match(/^\s+\('([^']+)', '([^']+)', 'engineering', 'published', (true|false), (-?\d+), (true|false), (-?\d+), '((?:[^']|'')*)'::jsonb\),?$/);
     assert.ok(match, `Could not parse SQL row: ${line.slice(0, 80)}`);
@@ -126,12 +138,6 @@ test('ZohoArmco enterprise projects and publication SQL stay complete and synchr
     return { slug, title, featured, featuredOrder, currentBuild, sortOrder, data };
   });
   assert.deepEqual(rows, sourceRows);
-
-  const dashboard = zohoArmcoProjects.find(project => project.slug === 'zoho-armco-dashboard');
-  assert.equal(dashboard.live, 'https://zoho-armco-dashboard.vercel.app');
-  assert.equal(dashboard.image, '/images/projects/zoho-armco/dashboard-overview.webp');
-  assert.equal(dashboard.imageAlt, 'ZohoArmco Dashboard interface showing fiscalization operations, document monitoring and system navigation; live operational diagnostics are redacted.');
-  assert.equal(dashboard.accessNote, 'Completed production application — authorized access required.');
   assert.match(sql, /coalesce\(public\.projects\.data, '\{\}'::jsonb\) \|\| excluded\.data/);
 });
 test('rate limiter blocks requests and expires the window', () => {
