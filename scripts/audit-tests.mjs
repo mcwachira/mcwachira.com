@@ -13,6 +13,15 @@ test('frontmatter accepts unquoted YAML dates and missing optional fields', () =
   assert.deepEqual(article.frontmatter.tags, []);
   assert.equal(article.frontmatter.coverImage, undefined);
 });
+test('legacy writing frontmatter keeps numeric reading time, escaped apostrophes, and filename-derived slugs safe', () => {
+  const legacy = "---\ndate: '2024-09-27'\ntitle: 'Mastering lead management'\ncategory: 'Zoho'\nimage: '/images/articles/article-12.png'\ndescription: 'Zoho CRM\\'s automation and workflow features.'\ntimeToRead: 5\n---\n\nArticle body.";
+  const article = parse.parseMarkdown(legacy, 'mdx', 'Building-Secure-Forms.mdx');
+  assert.equal(article.frontmatter.slug, 'building-secure-forms');
+  assert.equal(article.frontmatter.description, "Zoho CRM's automation and workflow features.");
+  assert.equal(article.frontmatter.readTime, '5 min read');
+  assert.equal(article.frontmatter.coverImage, '/images/articles/article-12.png');
+  assert.equal(article.frontmatter.published, false);
+});
 test('malformed YAML and invalid required fields fail validation', () => {
   assert.throws(() => parse.parseMarkdown('---\ntitle: [broken\n---\ntext', 'markdown'));
   assert.throws(() => parse.parseMarkdown(markdown().replace('2026-11-01', 'not-a-date'), 'markdown'));
@@ -155,12 +164,14 @@ for (const [name, user, role] of [['anonymous',null,false],['non-admin',{id:'fix
     else await assert.rejects(getAdminClient(), /required/);
   });
 }
-function contactFixture({ duplicate = false, databaseError = false, emailFailure = false, configuredEmail = false } = {}) {
+function contactFixture({ duplicate = false, databaseError = false, emailFailure = false, configuredEmail = false, notificationOverride = true, secretKeyConfigured = true } = {}) {
   const persisted = [];
   const emails = [];
-  const oldEnv = Object.fromEntries(['RESEND_API_KEY','CONTACT_NOTIFICATION_EMAIL','RESEND_FROM_EMAIL'].map(key => [key,process.env[key]]));
+  const oldEnv = Object.fromEntries(['RESEND_API_KEY','CONTACT_NOTIFICATION_EMAIL','RESEND_FROM_EMAIL','SUPABASE_SECRET_KEY'].map(key => [key,process.env[key]]));
   for (const key of Object.keys(oldEnv)) {
-    if (configuredEmail) process.env[key] = 'fixture'; else delete process.env[key];
+    if (key === 'SUPABASE_SECRET_KEY' && secretKeyConfigured) process.env[key] = 'sb_secret_fixture-never-real';
+    else if (configuredEmail && key !== 'SUPABASE_SECRET_KEY' && (key !== 'CONTACT_NOTIFICATION_EMAIL' || notificationOverride)) process.env[key] = key === 'RESEND_FROM_EMAIL' ? 'Charles <sender@example.test>' : key === 'CONTACT_NOTIFICATION_EMAIL' ? 'admin@example.test' : 'fixture';
+    else delete process.env[key];
   }
   const client = { from: table => {
     assert.equal(table,'contact_messages');
@@ -168,12 +179,15 @@ function contactFixture({ duplicate = false, databaseError = false, emailFailure
       assert.ok(!Object.hasOwn(data,'read'));
       persisted.push(data);
       return { error: duplicate ? { code:'23505', details:'Key (id) already exists' } : databaseError ? {code:'42501'} : null };
-    } };
+    }, update: () => ({ eq: async () => ({ error: null }) }) };
   } };
   const api = loader({
     'next/headers': { cookies: async () => ({ get: () => ({value:'fixture-csrf'}) }), headers: async () => new Headers() },
-    '@/integrations/supabase/server': { createClient: async () => client },
-    'resend': { Resend: class { emails = { send: async data => { emails.push(data); if(emailFailure) throw new Error('fixture'); return { error:null }; } }; } },
+    '@/integrations/supabase/privileged': { createPrivilegedClient: () => {
+      if (!process.env.SUPABASE_SECRET_KEY) throw new Error('Server-side Supabase secret key is not configured.');
+      return client;
+    } },
+    'resend': { Resend: class { emails = { send: async data => { emails.push(data); if(emailFailure) throw new Error('fixture'); return { data:{ id:'fixture-email-id' }, error:null }; } }; } },
   })('src/app/contact/actions.ts');
   return { api, persisted, emails, restore: () => { for(const [key,value] of Object.entries(oldEnv)) { if(value === undefined) delete process.env[key]; else process.env[key] = value; } } };
 }
@@ -194,8 +208,10 @@ for (const [name, options] of [['email unconfigured',{}],['email failure',{confi
       const result = await f.api.submitContactMessage(contactInput);
       assert.equal(result.ok,!options.databaseError);
       assert.equal(f.persisted.length,1);
-      if (result.ok) assert.equal(result.emailSent,!!options.configuredEmail && !options.emailFailure);
-      if (options.duplicate || options.databaseError) assert.equal(f.emails.length,0);
+      if (result.ok) assert.equal(result.emailAccepted,!!options.configuredEmail && !options.emailFailure);
+      if (options.databaseError || !options.configuredEmail) assert.equal(f.emails.length,0);
+      if (options.configuredEmail && !options.emailFailure) assert.equal(f.emails.length,1);
+      if (options.duplicate && options.configuredEmail) assert.equal(f.emails.length,1);
     } finally { f.restore(); }
   });
 }
@@ -210,6 +226,111 @@ test('contact retries use identical row IDs and excessive submissions are limite
     assert.match(result.message,/Too many/);
     assert.equal(f.persisted.length,5);
   } finally { f.restore(); }
+});
+test('contact notification defaults to the email extracted from the verified sender', async () => {
+  const f = contactFixture({ configuredEmail:true, notificationOverride:false });
+  try {
+    const result = await f.api.submitContactMessage(contactInput);
+    assert.equal(result.ok,true);
+    assert.equal(result.emailAccepted,true);
+    assert.equal(f.emails.length,1);
+    assert.equal(f.emails[0].to,'sender@example.test');
+    assert.match(f.emails[0].text, /\/admin\/messages\?message=[\da-f-]{36}/i);
+  } finally { f.restore(); }
+});
+
+test('contact submission fails closed when server-only database credentials are unavailable', async () => {
+  const f = contactFixture({ secretKeyConfigured: false, configuredEmail: true });
+  try {
+    const result = await f.api.submitContactMessage(contactInput);
+    assert.equal(result.ok, false);
+    assert.equal(f.persisted.length, 0);
+    assert.equal(f.emails.length, 0);
+  } finally { f.restore(); }
+});
+
+test('admin contact reply uses persisted idempotency, inbound Reply-To and Resend acceptance state', async () => {
+  const oldEnv = Object.fromEntries(['RESEND_API_KEY', 'RESEND_FROM_EMAIL', 'RESEND_INBOUND_EMAIL'].map(key => [key, process.env[key]]));
+  process.env.RESEND_API_KEY = 'fixture-key';
+  process.env.RESEND_FROM_EMAIL = 'Charles <verified@example.test>';
+  process.env.RESEND_INBOUND_EMAIL = 'replies@example.test';
+  const replies = [];
+  const sent = [];
+  let failMessageStatusUpdate = false;
+  const message = { id: '11111111-1111-4111-a111-111111111111', email: 'visitor@example.test' };
+  const makeQuery = (table) => {
+    const query = { operation: 'select', filters: [], values: null, selection: null };
+    query.select = (selection) => { query.selection = selection; return query; };
+    query.eq = (column, value) => { query.filters.push([column, value]); return query; };
+    query.order = () => query;
+    query.insert = (values) => { query.operation = 'insert'; query.values = values; return query; };
+    query.update = (values) => { query.operation = 'update'; query.values = values; return query; };
+    query.matches = (row) => query.filters.every(([column, value]) => row[column] === value);
+    query.execute = async () => {
+      if (table === 'contact_messages') {
+        if (query.operation === 'select') return { data: query.matches(message) ? message : null, error: null };
+        if (query.operation === 'update' && failMessageStatusUpdate) return { data: null, error: { message: 'fixture status update failure' } };
+        if (query.operation === 'update') return { data: query.matches(message) ? { ...message, ...query.values } : null, error: null };
+      }
+      if (table === 'contact_message_replies') {
+        if (query.operation === 'select') return { data: replies.find(query.matches) ?? null, error: null };
+        if (query.operation === 'insert') {
+          if (replies.some((row) => row.idempotency_key === query.values.idempotency_key)) return { data: null, error: { code: '23505' } };
+          const row = { id: `reply-${replies.length + 1}`, ...query.values };
+          replies.push(row);
+          return { data: { id: row.id }, error: null };
+        }
+        if (query.operation === 'update') {
+          const row = replies.find(query.matches);
+          if (row) Object.assign(row, query.values);
+          return { data: row ? { id: row.id } : null, error: null };
+        }
+      }
+      return { data: null, error: null };
+    };
+    query.maybeSingle = () => query.execute();
+    query.single = () => query.execute();
+    query.then = (resolve, reject) => query.execute().then(resolve, reject);
+    return query;
+  };
+  const supabase = {
+    auth: { getUser: async () => ({ data: { user: { id: 'admin-user' } }, error: null }) },
+    from: (table) => makeQuery(table),
+  };
+  const api = loader({
+    '@/integrations/supabase/admin': { getAdminClient: async () => supabase },
+    'next/cache': { revalidatePath() {} },
+    resend: { Resend: class { emails = { send: async (payload, options) => { sent.push({ payload, options }); return { data: { id: 'provider-email-1' }, error: null }; } }; } },
+  })('src/lib/contact-admin.actions.ts');
+  const input = {
+    contactMessageId: message.id,
+    idempotencyKey: '22222222-2222-4222-a222-222222222222',
+    subject: 'Re: Your enquiry',
+    body: 'Thanks for contacting me.',
+  };
+  try {
+    const first = await api.sendContactReply(input);
+    assert.equal(first.ok, true);
+    assert.equal(first.status, 'accepted');
+    failMessageStatusUpdate = true;
+    await assert.rejects(api.sendContactReply(input), /email was accepted, but the inbox status could not be updated/);
+    failMessageStatusUpdate = false;
+    const repeated = await api.sendContactReply(input);
+    assert.equal(repeated.duplicate, true);
+    assert.equal(sent.length, 1);
+    assert.equal(sent[0].payload.to, message.email);
+    assert.equal(sent[0].payload.from, 'Charles <verified@example.test>');
+    assert.equal(sent[0].payload.replyTo, 'replies@example.test');
+    assert.equal(sent[0].options.idempotencyKey, input.idempotencyKey);
+    assert.equal(replies[0].status, 'accepted');
+    assert.equal(replies[0].provider_message_id, 'provider-email-1');
+    await assert.rejects(api.sendContactReply({ ...input, body: 'Different content with the same token.' }), /already used/);
+    assert.equal(sent.length, 1);
+  } finally {
+    for (const [key, value] of Object.entries(oldEnv)) {
+      if (value === undefined) delete process.env[key]; else process.env[key] = value;
+    }
+  }
 });
 test('safe MDX renders Markdown and a trusted static component, rejects scripts and expressions', async () => {
   const { compileMDX } = await import('next-mdx-remote/rsc');
@@ -300,16 +421,34 @@ test('project saves verification in JSON and retains additional JSON fields', as
   assert.equal(persisted.data.imageAlt,'Dashboard screenshot');
   assert.equal(persisted.data.accessNote,'Authorized access required.');
 });
-test('post creation uses the deployed slug identifier and omits unavailable metadata', async () => {
-  let persisted;
-  const client={from:()=>({
-    select:()=>({limit:async()=>({error:{code:'42703'}})}),
-    insert:payload=>{persisted=payload;return{select:()=>({single:async()=>({data:{slug:payload.slug},error:null})})}},
-  })};
-  const api=loader({'@/integrations/supabase/admin':{getAdminClient:async()=>client}})('src/app/admin/posts/actions.ts');
-  const result=await api.savePost({title:'Fixture',slug:'fixture',body:'Body',excerpt:'',category:'',tags:[],published_at:'',read_time:'',status:'draft',featured:false,seo_title:'',seo_description:''});
-  assert.deepEqual(result,{id:'fixture'});
-  assert.ok(!Object.hasOwn(persisted,'id')&&!Object.hasOwn(persisted,'tags')&&!Object.hasOwn(persisted,'featured'));
+test('GitHub post creation uses configured branch and server-authenticated contents write', async () => {
+  const envKeys=['WRITING_REPO_OWNER','WRITING_REPO_NAME','WRITING_REPO_BRANCH','GITHUB_TOKEN'];
+  const previous=Object.fromEntries(envKeys.map(key=>[key,process.env[key]]));
+  const oldFetch=globalThis.fetch;
+  process.env.WRITING_REPO_OWNER='fixture-owner';
+  process.env.WRITING_REPO_NAME='fixture-writing';
+  process.env.WRITING_REPO_BRANCH='fixture-branch';
+  process.env.GITHUB_TOKEN='fixture-server-token';
+  let write;
+  globalThis.fetch=async (url,init={})=>{
+    if(String(url).includes('/contents/posts?')) return new Response('[]',{status:200});
+    if(init.method==='PUT') { write={url:String(url),init}; return new Response(JSON.stringify({content:{sha:'created-sha'}}),{status:201}); }
+    return new Response('{}',{status:404});
+  };
+  try {
+    const api=loader({'@/integrations/supabase/admin':{getAdminClient:async()=>({})}})('src/app/admin/posts/actions.ts');
+    const result=await api.savePost({title:'Fixture',slug:'fixture',description:'Fixture article',date:'2026-12-20',updatedAt:'',tags:[],published:false,coverImage:'',category:'',readTime:'',seoTitle:'',seoDescription:'',body:'Body',format:'markdown'});
+    assert.deepEqual(result,{id:'fixture',previousId:undefined,sha:'created-sha'});
+    assert.match(write.url,/contents\/posts\/fixture\.md$/);
+    const payload=JSON.parse(write.init.body);
+    assert.equal(payload.branch,'fixture-branch');
+    assert.equal(payload.message,'content(posts): create fixture');
+    assert.equal(write.init.headers.Authorization,'Bearer fixture-server-token');
+    assert.match(Buffer.from(payload.content,'base64').toString('utf8'),/published: false/);
+  } finally {
+    globalThis.fetch=oldFetch;
+    for(const [key,value] of Object.entries(previous)){if(value===undefined)delete process.env[key];else process.env[key]=value;}
+  }
 });
 test('public queries explicitly filter publication flags', async () => {
   const previous = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -347,4 +486,67 @@ test('public queries explicitly filter publication flags', async () => {
       if(value===undefined) delete process.env[key]; else process.env[key]=value;
     }
   }
+});
+
+test('admin inbox applies search, status, sorting, pagination and conversation reads on the server', async () => {
+  const messages = Array.from({ length: 45 }, (_, index) => ({
+    id: `message-${index + 1}`,
+    name: `Ada ${index + 1}`,
+    email: `ada${index + 1}@example.test`,
+    message: `Request ${index + 1}`,
+    status: index % 2 === 0 ? 'new' : 'read',
+    created_at: new Date(Date.UTC(2026, 11, 27, 0, 0, index)).toISOString(),
+  }));
+  const replies = [{ id: 'reply-21', contact_message_id: 'message-21', recipient: 'ada21@example.test', subject: 'Re', body: 'Reply', status: 'accepted', provider_message_id: 'provider-21', failure_code: null, created_at: '2026-12-27T00:01:00Z', accepted_at: '2026-12-27T00:01:00Z' }];
+  const inboundReplies = [{ id: 'inbound-21', contact_message_id: 'message-21', provider_email_id: 'email-21', from_email: 'ada21@example.test', subject: 'Re: Re', body: 'Thanks', received_at: '2026-12-27T00:02:00Z' }];
+  const requests = [];
+  const client = {
+    from(table) {
+      const request = { table, filters: [], orders: [], selected: null, range: null, ids: null, or: null, maximum: null, head: false };
+      const query = {
+        select(columns, options = {}) { request.selected = columns; request.head = options.head ?? false; return query; },
+        order(column, options) { request.orders.push([column, options]); return query; },
+        range(first, last) { request.range = [first, last]; return query; },
+        eq(column, value) { request.filters.push([column, value]); return query; },
+        or(value) { request.or = value; return query; },
+        in(column, values) { assert.equal(column, 'contact_message_id'); request.ids = values; return query; },
+        limit(value) { request.maximum = value; return query; },
+        then(resolve, reject) { return execute().then(resolve, reject); },
+      };
+      async function execute() {
+        requests.push(request);
+        let data = table === 'contact_messages' ? messages : table === 'contact_message_replies' ? replies : inboundReplies;
+        for (const [column, value] of request.filters) data = data.filter(row => row[column] === value);
+        if (request.ids) data = data.filter(row => request.ids.includes(row.contact_message_id));
+        const count = data.length;
+        if (request.head) return { data: null, count, error: null };
+        if (request.range) data = data.slice(request.range[0], request.range[1] + 1);
+        if (request.maximum) data = data.slice(0, request.maximum);
+        return { data, count, error: null };
+      }
+      return query;
+    },
+  };
+  const api = loader({ '@/integrations/supabase/admin': { getAdminClient: async () => client } })('src/lib/contact-admin.actions.ts');
+  const result = await api.listMessages({ page: 2, status: 'new', search: 'Ada 21', sort: 'oldest' });
+  const pageRead = requests.find(request => request.table === 'contact_messages' && request.range);
+  assert.deepEqual(pageRead.range, [20, 39]);
+  assert.deepEqual(pageRead.orders.map(([column, options]) => [column, options.ascending]), [['created_at', true], ['id', true]]);
+  assert.equal(pageRead.filters[0][1], 'new');
+  assert.match(pageRead.or, /name\.ilike\.%Ada 21%/);
+  assert.equal(result.messages.length, 3);
+  const returnedIds = result.messages.map(message => message.id);
+  for (const table of ['contact_message_replies', 'contact_message_inbound_replies']) {
+    const read = requests.find(request => request.table === table);
+    assert.deepEqual(read.ids, returnedIds, 'conversation data is scoped to the current message page');
+  }
+  assert.equal(result.total, 23);
+  assert.equal(result.counts.all, 45);
+  assert.equal(result.counts.new, 23);
+
+  const targetMessageId = '11111111-1111-4111-a111-111111111111';
+  await api.listMessages({ page: 1, search: targetMessageId });
+  const directRead = requests.filter(request => request.table === 'contact_messages' && request.range).at(-1);
+  assert.deepEqual(directRead.filters, [['id', targetMessageId]], 'message notification deep-links use an exact id filter');
+  assert.equal(directRead.or, null, 'UUID lookup does not run the free-text search');
 });
