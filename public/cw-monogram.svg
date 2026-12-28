@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 64 64">
+  <title>Charles Wachira monogram</title>
+  <rect width="64" height="64" rx="7" fill="#254150" />
+  <path
+    d="M31 15H24.5A8.5 8.5 0 0 0 16 23.5v17a8.5 8.5 0 0 0 8.5 8.5H31"
+    fill="none"
+    stroke="#BDEC3A"
+    stroke-linecap="square"
+    stroke-width="7"
+  />
+  <path
+    d="M28 15h6l3.5 24L41.5 26h3l4 13L52 15h6l-7 36h-4l-4.3-12.5L38.5 51h-4z"
+    fill="#F1F5F8"
+  />
+</svg>
