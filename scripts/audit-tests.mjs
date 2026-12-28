@@ -442,7 +442,7 @@ test('GitHub post creation uses configured branch and server-authenticated conte
   try {
     const api=loader({'@/integrations/supabase/admin':{getAdminClient:async()=>({})}})('src/app/admin/posts/actions.ts');
     const result=await api.savePost({title:'Fixture',slug:'fixture',description:'Fixture article',date:'2026-12-20',updatedAt:'',tags:[],published:false,coverImage:'',category:'',readTime:'',seoTitle:'',seoDescription:'',body:'Body',format:'markdown'});
-    assert.deepEqual(result,{id:'fixture',previousId:undefined,sha:'created-sha',cacheInvalidated:true});
+    assert.deepEqual(result,{id:'fixture',previousId:undefined,sha:'created-sha',cacheInvalidated:true,indexNow:{submitted:false,reason:'disabled'}});
     assert.match(write.url,/contents\/posts\/fixture\.md$/);
     const payload=JSON.parse(write.init.body);
     assert.equal(payload.branch,'fixture-branch');
@@ -453,6 +453,47 @@ test('GitHub post creation uses configured branch and server-authenticated conte
     globalThis.fetch=oldFetch;
     for(const [key,value] of Object.entries(previous)){if(value===undefined)delete process.env[key];else process.env[key]=value;}
   }
+});
+test('robots gives search crawlers public access and keeps AI training disabled', () => {
+  const robots = loader()('src/app/robots.ts').default();
+  const groups = new Map(robots.rules.map(rule => [rule.userAgent, rule]));
+  assert.equal(robots.sitemap, 'https://www.mcwachira.com/sitemap.xml');
+  for (const agent of ['Googlebot', 'Bingbot', 'OAI-SearchBot', 'PerplexityBot', 'Claude-SearchBot', 'Applebot']) {
+    assert.equal(groups.get(agent).allow, '/');
+    assert.deepEqual(groups.get(agent).disallow, ['/admin', '/admin/', '/api', '/api/']);
+  }
+  for (const agent of ['ChatGPT-User', 'Perplexity-User', 'Claude-User']) {
+    assert.equal(groups.get(agent).allow, '/');
+    assert.deepEqual(groups.get(agent).disallow, ['/admin', '/admin/', '/api', '/api/']);
+  }
+  for (const agent of ['GPTBot', 'ClaudeBot', 'CCBot', 'Google-Extended', 'Applebot-Extended']) {
+    assert.equal(groups.get(agent).disallow, '/');
+  }
+  assert.deepEqual(groups.get('*').disallow, ['/admin', '/admin/', '/api', '/api/']);
+  assert.equal(groups.get('*').allow, '/');
+});
+test('sitemap uses canonical public routes and only supplies article lastmod when updatedAt exists', async () => {
+  const sitemap = loader({
+    '@/lib/content.functions': { listProjects: async () => [
+      { slug: 'published-project', title: 'Published project', data: { summary: 'A verified project description.' }, featured: true, updated_at: '2026-12-20T12:00:00.000Z' },
+      { slug: 'test-project', title: 'test', data: { summary: '' }, featured: false, updated_at: '' },
+    ] },
+    '@/lib/writing': {
+      getAllArticles: async () => [
+        { slug: 'updated-article', published: true, date: '2026-11-01', updatedAt: '2026-12-21' },
+        { slug: 'no-update-date', published: true, date: '2026-10-01' },
+      ],
+      GitHubContentError: class GitHubContentError extends Error {},
+    },
+  })('src/app/sitemap.ts').default;
+  const urls = await sitemap();
+  assert.ok(urls.some(item => item.url === 'https://www.mcwachira.com'));
+  assert.ok(urls.some(item => item.url === 'https://www.mcwachira.com/work/published-project'));
+  assert.ok(urls.some(item => item.url === 'https://www.mcwachira.com/writing/updated-article' && item.lastModified));
+  assert.ok(urls.some(item => item.url === 'https://www.mcwachira.com/writing/no-update-date' && item.lastModified === undefined));
+  assert.ok(!urls.some(item => item.url.endsWith('/work/test-project')));
+  assert.ok(urls.every(item => item.url === 'https://www.mcwachira.com' || item.url.startsWith('https://www.mcwachira.com/')));
+  assert.ok(urls.every(item => !/\/(?:admin|auth|api)(?:\/|$)/.test(new URL(item.url).pathname)));
 });
 test('public queries explicitly filter publication flags', async () => {
   const previous = process.env.NEXT_PUBLIC_SUPABASE_URL;

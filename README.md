@@ -107,8 +107,12 @@ Edit `.env.local` for the services you want to use. The file is ignored by Git. 
 | `RESEND_INBOUND_EMAIL` | Optional until inbound replies are enabled | Resend receiving address used as `Reply-To` for dashboard replies |
 | `SUPABASE_SECRET_KEY` | Required, server-only for contact persistence and consent-based analytics; also used for verified Resend lifecycle webhooks | Modern `sb_secret_` API key. Keep server-only in local/Vercel environments; never prefix it with `NEXT_PUBLIC_`, send it as `Authorization`, or expose it to a browser. It is not a JWT. |
 | `GOOGLE_GENAI_API_KEY` | Optional | Server-only key for the portfolio Q&A assistant; `GEMINI_API_KEY` is accepted as a legacy fallback |
+| `INDEXNOW_ENABLED` | Optional; defaults to disabled | Set to `true` to submit changed published article/project URLs after successful admin mutations and cache invalidation |
+| `INDEXNOW_KEY` | Required only when IndexNow is enabled | IndexNow verification key (8–128 letters, numbers or hyphens); the public verification file is served at `https://www.mcwachira.com/indexnow-key.txt`. This is not a privileged application credential. |
 
 Contact messages are validated and rate limited by the server action, then persisted through the server-only privileged client using `SUPABASE_SECRET_KEY`. Direct anonymous and authenticated PostgREST inserts are revoked by the authorization foundation migration. A saved message remains persisted if notification delivery fails. Notifications and replies require a Resend API key and verified sender; the notification recipient defaults to the sender address or can be overridden. Delivery webhooks require the signing secret and `SUPABASE_SECRET_KEY`. Incoming replies additionally require a Resend receiving domain/address and `RESEND_INBOUND_EMAIL`; replies are attached only when provider message references match a stored outbound reply and the sender matches the original contact. Analytics collection is disabled unless server credentials and its migration are configured. Without repository coordinates, the public Writing list is empty and GitHub article management reports a configuration error. Without the write token, configured public articles remain readable but cannot be changed from the admin. Without the GenAI key, the site remains usable and the optional Q&A assistant reports that it is unavailable.
+
+IndexNow submission is disabled by default. Enable it only after setting a valid `INDEXNOW_KEY` in the hosting environment; `/indexnow-key.txt` then returns the matching public verification value. Notifications follow successful published-content mutations and cache invalidation. Failures are reported in admin feedback and do not undo the content mutation. No production URL has been submitted as part of this audit.
 
 ## Commands and verification
 
@@ -138,6 +142,7 @@ With the local site running on port 3101:
 ```bash
 AUDIT_BASE_URL=http://localhost:3101 node scripts/browser-audit.mjs
 AUDIT_BASE_URL=http://localhost:3101 node scripts/accessibility-audit.mjs
+AUDIT_BASE_URL=http://localhost:3101 node scripts/performance-audit.mjs
 AUDIT_BASE_URL=http://localhost:3101 node scripts/remediation-browser.mjs
 AUDIT_BASE_URL=http://localhost:3101 node scripts/qa-focus.browser.mjs
 ```
