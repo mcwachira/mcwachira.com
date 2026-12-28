@@ -5,6 +5,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { Page } from "@/components/page-layout";
+import { StructuredData } from "@/components/structured-data";
 import {
     FlowDiagram,
     ProjectVisual,
@@ -15,6 +16,8 @@ import {
 } from "@/data/site";
 import { listProjects } from "@/lib/content.functions";
 import { toBuild, toCaseStudy } from "@/lib/content";
+import { breadcrumbEntity, entityGraph, projectEntity, webPageEntity, SITE_ORIGIN } from "@/lib/seo/structured-data";
+import { hasIndexableProjectSummary } from "@/lib/seo/indexability";
 
 type ProjectEntry =
     | { kind: "case-study"; data: Project }
@@ -82,13 +85,17 @@ export async function generateMetadata({
 
     return {
         title,
-        description: project.summary,
+        ...(project.summary.trim() ? { description: project.summary } : {}),
+        robots: {
+            index: hasIndexableProjectSummary(project.title, project.summary),
+            follow: true,
+        },
         alternates: {
             canonical: url,
         },
         openGraph: {
             title,
-            description: project.summary,
+            description: project.summary || title,
             type: "article",
             url,
             images: [{ url: `${url}/opengraph-image`, width: 1200, height: 630, alt: `${project.title} engineering case study by Charles Wachira` }],
@@ -96,7 +103,7 @@ export async function generateMetadata({
         twitter: {
             card: "summary_large_image",
             title,
-            description: project.summary,
+            description: project.summary || title,
             images: [{ url: `${url}/twitter-image`, width: 1200, height: 630, alt: `${project.title} engineering case study by Charles Wachira` }],
         },
     };
@@ -111,24 +118,27 @@ export default async function ProjectDetailPage({ params }: PageProps) {
     }
 
     const project = entry.data;
-    const url = `https://www.mcwachira.com/work/${project.slug}`;
-    const structuredData = {
-        "@context": "https://schema.org",
-        "@type": entry.kind === "case-study" ? "CreativeWork" : "SoftwareSourceCode",
-        "@id": `${url}#project`,
-        name: project.title,
-        description: project.summary,
-        url,
-        author: { "@id": "https://www.mcwachira.com/#person" },
-        isPartOf: { "@id": "https://www.mcwachira.com/#website" },
-        ...(entry.kind === "engineering" ? {
-            codeRepository: (project as EngineeringProject).github,
-            sameAs: [(project as EngineeringProject).github],
-        } : {}),
-    };
+    const url = `${SITE_ORIGIN}/work/${project.slug}`;
+    const breadcrumb = breadcrumbEntity(url, [
+        { name: "Home", url: `${SITE_ORIGIN}/` },
+        { name: "Work", url: `${SITE_ORIGIN}/work` },
+        { name: project.title, url },
+    ]);
+    const structuredData = entityGraph(
+        webPageEntity(url, project.title, { "@id": `${url}#project` }),
+        projectEntity({
+            url,
+            title: project.title,
+            description: project.summary,
+            kind: entry.kind,
+            ...(entry.kind === "engineering" ? { codeRepository: (project as EngineeringProject).github } : {}),
+            technologies: project.technologies,
+        }),
+        breadcrumb,
+    );
 
     if (entry.kind === "case-study") {
-        return <><script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData).replace(/</g, "\\u003c") }} /><CaseStudyPage project={entry.data} /></>;
+        return <><StructuredData data={structuredData} /><CaseStudyPage project={entry.data} /></>;
     }
 
     const rows = await listProjects();
@@ -140,7 +150,7 @@ export default async function ProjectDetailPage({ params }: PageProps) {
         .map((relatedSlug) => bySlug.get(relatedSlug))
         .filter((relatedProject): relatedProject is EngineeringProject => Boolean(relatedProject));
 
-    return <><script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData).replace(/</g, "\\u003c") }} /><BuildPage project={entry.data} relatedProjects={relatedProjects} /></>;
+    return <><StructuredData data={structuredData} /><BuildPage project={entry.data} relatedProjects={relatedProjects} /></>;
 }
 
 function Chapter({

@@ -1,6 +1,8 @@
 
 import type { Metadata } from "next";
 import Link from "next/link";
+import { StructuredData } from "@/components/structured-data";
+import { entityGraph, profilePageEntity, SITE_ORIGIN } from "@/lib/seo/structured-data";
 
 import { Page, Band, SectionHead } from "@/components/page-layout";
 import {
@@ -64,9 +66,11 @@ export default async function AboutPage() {
             items,
         }),
     );
+    const structuredData = entityGraph(profilePageEntity(`${SITE_ORIGIN}/about`, "About Charles Wachira"));
 
     return (
         <Page>
+            <StructuredData data={structuredData} />
             {/* Introduction */}
             <section className="border-b border-border">
                 <div className="shell grid12 py-12 md:py-16">

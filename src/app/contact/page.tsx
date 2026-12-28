@@ -2,6 +2,8 @@
 import type { Metadata } from "next";
 
 import { Page } from "@/components/page-layout";
+import { StructuredData } from "@/components/structured-data";
+import { entityGraph, webPageEntity, SITE_ORIGIN } from "@/lib/seo/structured-data";
 import ContactForm from "./contact-form";
 
 const title = "Contact";
@@ -31,6 +33,7 @@ export const metadata: Metadata = {
 export default function ContactPage() {
     return (
         <Page>
+            <StructuredData data={entityGraph(webPageEntity(`${SITE_ORIGIN}/contact`, "Contact Charles Wachira"))} />
             <ContactForm />
         </Page>
     );

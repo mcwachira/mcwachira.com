@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
 
 import { Page } from "@/components/page-layout";
+import { StructuredData } from "@/components/structured-data";
 import { listProjects } from "@/lib/content.functions";
 import { toBuild, toCaseStudy } from "@/lib/content";
+import { entityGraph, webPageEntity, SITE_ORIGIN } from "@/lib/seo/structured-data";
 import ProjectsBrowser from "./projects-browser";
 
 export const metadata: Metadata = {
@@ -39,6 +41,7 @@ export default async function ProjectsPage() {
 
     return (
         <Page>
+            <StructuredData data={entityGraph(webPageEntity(`${SITE_ORIGIN}/work`, "Engineering Work"))} />
             <section className="border-b border-border">
                 <div className="shell grid12 py-12 md:py-16">
                     <div className="col-span-2 md:col-span-6 lg:col-span-8">

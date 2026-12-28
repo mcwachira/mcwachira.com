@@ -1,6 +1,6 @@
 import "server-only";
 
-import { io } from "next/cache";
+import { cacheLife } from "next/cache";
 import { MarkdownAsync } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { compileMDX } from "next-mdx-remote/rsc";
@@ -16,7 +16,8 @@ interface ArticleRendererProps {
 }
 
 export async function ArticleRenderer({ content, format, components }: ArticleRendererProps) {
-    await io();
+    "use cache";
+    cacheLife("hours");
     try {
         await prepareArticleHighlighter();
     } catch {

@@ -3,7 +3,9 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 import { Page } from "@/components/page-layout";
+import { StructuredData } from "@/components/structured-data";
 import { getAllArticles, GitHubContentError } from "@/lib/writing";
+import { entityGraph, webPageEntity, SITE_ORIGIN } from "@/lib/seo/structured-data";
 
 export const metadata: Metadata = {
     title: "Writing",
@@ -54,6 +56,7 @@ export default async function WritingPage() {
 
     return (
         <Page>
+            <StructuredData data={entityGraph(webPageEntity(`${SITE_ORIGIN}/writing`, "Engineering Notes by Charles Wachira"))} />
             <section className="border-b border-border">
                 <div className="shell grid12 py-12 md:py-16">
                     <div className="col-span-2 md:col-span-6 lg:col-span-8">

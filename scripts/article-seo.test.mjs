@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { loader } from './test-loader.mjs';
 
 const { parseMarkdown } = loader()('src/lib/writing/parse.ts');
@@ -25,9 +26,20 @@ function fixture(frontmatter) {
     },
     '@/components/page-layout': { Page: ({ children }) => children },
     '@/components/writing': { ArticleRenderer: () => null },
+    '@/components/structured-data': { StructuredData: ({ data }) => ({ type: 'script', props: { dangerouslySetInnerHTML: { __html: JSON.stringify(data) } } }) },
     'next/navigation': { notFound: () => { throw new Error('TEST_NOT_FOUND'); } },
   })('src/app/writing/[slug]/page.tsx');
 }
+
+test('article body uses the safe server renderer without a request-time loading boundary', () => {
+  const route = readFileSync('src/app/writing/[slug]/page.tsx', 'utf8');
+  const renderer = readFileSync('src/components/writing/article-renderer.tsx', 'utf8');
+  assert.match(route, /<ArticleRenderer content=\{post\.body\} format=\{post\.format\} \/>/);
+  assert.doesNotMatch(route, /<Suspense|ArticleContentLoading/);
+  assert.doesNotMatch(renderer, /await io\(\)/);
+  assert.match(renderer, /react-markdown/);
+  assert.match(renderer, /compileMDX/);
+});
 
 async function assertMetadataAndStructuredData(frontmatter, expectedTitle, expectedDescription) {
   const route = fixture(frontmatter);
@@ -40,13 +52,27 @@ async function assertMetadataAndStructuredData(frontmatter, expectedTitle, expec
     assert.ok(fields.description.trim().length > 0);
   }
   assert.equal(metadata.alternates.canonical, 'https://www.mcwachira.com/writing/useful-article');
+  assert.deepEqual(metadata.authors, [{ name: 'Charles Wachira', url: 'https://www.mcwachira.com/about' }]);
   const page = await route.default(props);
-  const structuredScript = page.props.children.find(child => child.type === 'script');
+  const structuredElement = page.props.children.find(child => child.type.name === 'StructuredData');
+  const structuredScript = structuredElement.type(structuredElement.props);
   const data = JSON.parse(structuredScript.props.dangerouslySetInnerHTML.__html);
-  assert.equal(data['@type'], 'BlogPosting');
-  assert.equal(data.headline, expectedTitle);
-  assert.equal(data.description, expectedDescription);
-  assert.equal(data.url, metadata.alternates.canonical);
+  const nodes = data['@graph'];
+  const person = nodes.find(node => node['@id'] === 'https://www.mcwachira.com/#person');
+  const website = nodes.find(node => node['@id'] === 'https://www.mcwachira.com/#website');
+  const article = nodes.find(node => node['@type'] === 'BlogPosting');
+  const breadcrumb = nodes.find(node => node['@type'] === 'BreadcrumbList');
+  assert.ok(person);
+  assert.ok(website);
+  assert.equal(website.publisher['@id'], person['@id']);
+  assert.equal(article.headline, expectedTitle);
+  assert.equal(article.description, expectedDescription);
+  assert.equal(article.url, metadata.alternates.canonical);
+  assert.equal(article.author['@id'], person['@id']);
+  assert.equal(article.publisher['@id'], person['@id']);
+  assert.equal(article.isPartOf['@id'], website['@id']);
+  assert.ok(breadcrumb.itemListElement.length === 3);
+  assert.equal('dateModified' in article, false);
 }
 
 for (const [label, optional, expectedTitle, expectedDescription] of [
@@ -67,6 +93,17 @@ for (const [label, optional, expectedTitle, expectedDescription] of [
 
 test('article metadata also falls back for blank optional values at its content boundary', async () => {
   await assertMetadataAndStructuredData(rawFrontmatter({ seoTitle: ' \t ', seoDescription: '' }), articleTitle, articleDescription);
+});
+
+test('article dateModified uses only a genuine later frontmatter updatedAt value', async () => {
+  const frontmatter = validateFrontmatter(rawFrontmatter({ updatedAt: '2026-12-02' }));
+  const route = fixture(frontmatter);
+  const page = await route.default({ params: Promise.resolve({ slug: frontmatter.slug }) });
+  const structuredElement = page.props.children.find(child => child.type.name === 'StructuredData');
+  const structuredScript = structuredElement.type(structuredElement.props);
+  const article = JSON.parse(structuredScript.props.dangerouslySetInnerHTML.__html)['@graph'].find(node => node['@type'] === 'BlogPosting');
+  assert.equal(article.datePublished, '2026-11-01T00:00:00.000Z');
+  assert.equal(article.dateModified, '2026-12-02T00:00:00.000Z');
 });
 
 test('Markdown frontmatter blanks normalize before the article loader exposes them', async () => {

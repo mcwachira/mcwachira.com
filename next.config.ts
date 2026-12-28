@@ -29,6 +29,14 @@ const nextConfig: NextConfig = {
       { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
     ] }];
   },
+  async redirects() {
+    return [{
+      source: "/:path*",
+      has: [{ type: "host", value: "mcwachira.com" }],
+      destination: "https://www.mcwachira.com/:path*",
+      permanent: true,
+    }];
+  },
   images: {
     remotePatterns: [
       {

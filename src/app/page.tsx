@@ -7,8 +7,10 @@ import { getHomeContent } from "@/lib/content";
 import { formatDate } from "@/lib/format";
 import { Page, SectionHead, Band } from "@/components/page-layout";
 import { ProjectVisual, FlowDiagram } from "@/components/project-visuals";
+import { StructuredData } from "@/components/structured-data";
 import { HeroScene } from "@/components/hero-scene";
 import { sortEngineeringProjects } from "@/lib/project-order";
+import { entityGraph, webPageEntity, PERSON_ID, SITE_ORIGIN } from "@/lib/seo/structured-data";
 
 import {
   profile,
@@ -94,48 +96,11 @@ export default async function Home() {
       (experience) => experience.kind === "Employment",
   );
 
-  const personData = {
-    "@context": "https://schema.org",
-    "@type": "Person",
-    "@id": "https://www.mcwachira.com/#person",
-    name: profile.name,
-    jobTitle: "Software Engineer, Full-Stack Developer, Automation Specialist and Zoho CRM Technical Lead",
-    email: `mailto:${profile.email}`,
-    url: "https://www.mcwachira.com",
-    address: {
-      "@type": "PostalAddress",
-      addressLocality: "Nairobi",
-      addressCountry: "KE",
-    },
-    sameAs: [profile.linkedin, profile.github],
-    knowsAbout: profile.specialisms,
-  };
-
-  const websiteData = {
-    "@context": "https://schema.org",
-    "@type": "WebSite",
-    "@id": "https://www.mcwachira.com/#website",
-    name: "Charles Wachira",
-    url: "https://www.mcwachira.com",
-    publisher: { "@id": "https://www.mcwachira.com/#person" },
-  };
+  const homepageData = entityGraph(webPageEntity(`${SITE_ORIGIN}/`, profile.name, { "@id": PERSON_ID }));
 
   return (
       <>
-        {/* Structured data for search engines */}
-        <script
-            type="application/ld+json"
-            dangerouslySetInnerHTML={{
-              __html: JSON.stringify(personData).replace(/</g, "\\u003c"),
-            }}
-        />
-
-        <script
-            type="application/ld+json"
-            dangerouslySetInnerHTML={{
-              __html: JSON.stringify(websiteData).replace(/</g, "\\u003c"),
-            }}
-        />
+        <StructuredData data={homepageData} />
 
         <Page>
           {/* 02 — HERO */}

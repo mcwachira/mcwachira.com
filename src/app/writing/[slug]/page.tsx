@@ -1,13 +1,14 @@
 
 import type { Metadata } from "next";
-import { Suspense } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { Page } from "@/components/page-layout";
-import { ArticleContentLoading, ArticleRenderer, ArticleTableOfContents } from "@/components/writing";
+import { StructuredData } from "@/components/structured-data";
+import { ArticleRenderer, ArticleTableOfContents } from "@/components/writing";
 import { extractArticleHeadings } from "@/lib/writing/article-headings";
 import { getArticleBySlug, getAllArticles, getPublishedArticleSlugs, GitHubContentError } from "@/lib/writing";
+import { articleEntity, breadcrumbEntity, entityGraph, genuineModifiedDate, webPageEntity, SITE_ORIGIN } from "@/lib/seo/structured-data";
 
 const VALIDATION_SLUG = "__next_cache_validation__";
 
@@ -77,6 +78,7 @@ export async function generateMetadata({
     return {
         title,
         description,
+        authors: [{ name: "Charles Wachira", url: "https://www.mcwachira.com/about" }],
         alternates: {
             canonical: url,
         },
@@ -133,19 +135,24 @@ export default async function BlogPostPage({ params }: PageProps) {
     const headings = extractArticleHeadings(post.body);
     const showContents = headings.length >= 4;
 
-    const url = `https://www.mcwachira.com/writing/${post.slug}`;
-    const structuredData = {
-        "@context": "https://schema.org",
-        "@type": "BlogPosting",
-        headline: post.seoTitle?.trim() || post.title,
-        description: post.seoDescription?.trim() || post.excerpt,
-        url,
-        datePublished: post.publishedAt,
-        dateModified: post.updatedAt ?? post.publishedAt,
-        ...(post.coverImage ? { image: post.coverImage } : {}),
-        author: { "@type": "Person", name: "Charles Wachira", url: "https://www.mcwachira.com" },
-        mainEntityOfPage: { "@type": "WebPage", "@id": url },
-    };
+    const url = `${SITE_ORIGIN}/writing/${post.slug}`;
+    const structuredData = entityGraph(
+        webPageEntity(url, post.title, { "@id": `${url}#article` }),
+        articleEntity({
+            url,
+            title: post.seoTitle?.trim() || post.title,
+            description: post.seoDescription?.trim() || post.excerpt,
+            datePublished: post.publishedAt,
+            dateModified: genuineModifiedDate(post.updatedAt, post.publishedAt),
+            image: post.coverImage,
+            tags: post.tags,
+        }),
+        breadcrumbEntity(url, [
+            { name: "Home", url: `${SITE_ORIGIN}/` },
+            { name: "Writing", url: `${SITE_ORIGIN}/writing` },
+            { name: post.title, url },
+        ]),
+    );
 
     const shares = [
         {
@@ -164,7 +171,7 @@ export default async function BlogPostPage({ params }: PageProps) {
 
     return (
         <Page>
-            <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData).replace(/</g, "\\u003c") }} />
+            <StructuredData data={structuredData} />
             <article className="shell grid12 py-10 md:py-14 lg:py-16">
                 <div className="col-span-2 md:col-span-6 lg:col-span-10 lg:col-start-2">
                     <div className="grid min-w-0 grid-cols-1 gap-x-10 gap-y-8 lg:grid-cols-[minmax(0,1fr)_14rem] lg:gap-x-12">
@@ -182,7 +189,7 @@ export default async function BlogPostPage({ params }: PageProps) {
 
                             <p className="mt-4 flex flex-wrap gap-x-3 text-sm text-muted-foreground">
                                 <span>{post.category}</span>
-                                <span>{formatDate(post.publishedAt)}</span>
+                                <time dateTime={post.publishedAt}>{formatDate(post.publishedAt)}</time>
                                 <span>{post.readTime}</span>
                             </p>
 
@@ -194,7 +201,7 @@ export default async function BlogPostPage({ params }: PageProps) {
                             <p className="label mt-5 normal-case tracking-normal text-muted-foreground">
                                 By Charles Wachira
                                 {post.updatedAt && post.updatedAt !== post.publishedAt && (
-                                    <> · Updated {formatDate(post.updatedAt)}</>
+                                    <> · Updated <time dateTime={post.updatedAt}>{formatDate(post.updatedAt)}</time></>
                                 )}
                             </p>
                         </header>
@@ -206,9 +213,7 @@ export default async function BlogPostPage({ params }: PageProps) {
                         )}
 
                         <div className="prose-cw min-w-0 max-w-[52rem] border-t border-border pt-7 md:pt-8">
-                            <Suspense fallback={<ArticleContentLoading />}>
-                                <ArticleRenderer content={post.body} format={post.format} />
-                            </Suspense>
+                            <ArticleRenderer content={post.body} format={post.format} />
                         </div>
                     </div>
                 </div>

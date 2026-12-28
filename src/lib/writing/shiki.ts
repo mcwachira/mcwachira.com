@@ -1,5 +1,5 @@
 import "server-only";
-import { bundledThemes, createHighlighter } from "shiki";
+import { bundledThemes, createHighlighter, createJavaScriptRegexEngine } from "shiki";
 
 const lightThemeName = "mcwachira-paper";
 const darkTheme = {
@@ -68,7 +68,12 @@ export async function prepareArticleHighlighter() {
                         : token,
                 ),
             };
-            return createHighlighter({ langs: languages, themes: [accessibleLight, darkTheme] });
+            return createHighlighter({
+                langs: languages,
+                themes: [accessibleLight, darkTheme],
+                // The JS regex engine keeps Shiki tokenization deterministic during static prerender.
+                engine: createJavaScriptRegexEngine(),
+            });
         })();
     }
     try {
