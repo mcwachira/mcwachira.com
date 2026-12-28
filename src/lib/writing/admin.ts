@@ -80,8 +80,11 @@ function classifyResponse(response: Response): WritingAdminError {
     if (response.status === 404) {
         return new WritingAdminError("The configured writing repository, branch, or article path was not found. Check repository settings and permissions.", "NOT_FOUND");
     }
-    if (response.status === 409 || response.status === 422) {
+    if (response.status === 409) {
         return new WritingAdminError("The GitHub article changed or conflicts with the requested write. Reload the article before trying again.", "CONFLICT");
+    }
+    if (response.status === 422) {
+        return new WritingAdminError("GitHub rejected the article write as invalid or blocked by repository rules (HTTP 422). Check the configured branch and repository rules; no change was confirmed.", "UPSTREAM");
     }
     if (response.status === 429) {
         return new WritingAdminError("GitHub rate limit reached. Wait and retry.", "RATE_LIMITED");
@@ -266,6 +269,7 @@ export async function saveWritingPost(input: WritingPostInput & { id?: string; e
     let path = `posts/${frontmatter.slug}.${extension}`;
     let sha: string | undefined;
     let previousSlug: string | undefined;
+    let wasPublished = false;
     let extraFrontmatter: Record<string, unknown> = {};
     const posts = await allPosts(config);
     if (input.id) {
@@ -276,12 +280,17 @@ export async function saveWritingPost(input: WritingPostInput & { id?: string; e
         if (existing.sha !== input.expectedSha) throw new WritingAdminError("This article changed on GitHub after you opened it. Reload it and reapply your edits.", "CONFLICT");
         if (posts.some(post => post.slug === frontmatter.slug && post.slug !== existing.slug)) throw new WritingAdminError(`Another GitHub article already uses the slug “${frontmatter.slug}”.`, "CONFLICT");
         previousSlug = existing.slug;
+        wasPublished = existing.frontmatter.published;
         if ((existing.format === "mdx" ? "mdx" : "markdown") !== format) {
             throw new WritingAdminError("Keep the existing Markdown/MDX file format when editing an article.", "VALIDATION");
         }
         extraFrontmatter = existing.extraFrontmatter ?? {};
         path = existing.path;
         sha = existing.sha;
+        const sameFrontmatter = JSON.stringify(existing.frontmatter) === JSON.stringify(frontmatter);
+        if (sameFrontmatter && existing.body.trim() === body) {
+            return { slug: frontmatter.slug, previousSlug, wasPublished, sha: existing.sha, changed: false };
+        }
     } else {
         const existing = posts.find(post => post.slug === frontmatter.slug);
         if (existing) throw new WritingAdminError("An article with this slug already exists. Open it from the list to edit it.", "CONFLICT");
@@ -290,7 +299,7 @@ export async function saveWritingPost(input: WritingPostInput & { id?: string; e
     const commitAction = input.id ? "update" : "create";
     const commit = await writeFile(config, path, markdown, sha, `content(posts): ${commitAction} ${frontmatter.slug}`);
     if (!commit.sha) throw new WritingAdminError("GitHub accepted the write but did not return the new file revision. Reload the article before editing again.", "UPSTREAM");
-    return { slug: frontmatter.slug, previousSlug, sha: commit.sha, ...(commit.commitSha ? { commitSha: commit.commitSha } : {}), ...(commit.commitUrl ? { commitUrl: commit.commitUrl } : {}) };
+    return { slug: frontmatter.slug, previousSlug, wasPublished, sha: commit.sha, changed: true, ...(commit.commitSha ? { commitSha: commit.commitSha } : {}), ...(commit.commitUrl ? { commitUrl: commit.commitUrl } : {}) };
 }
 
 export async function deleteWritingPost(input: { slug: string; expectedSha: string }) {
@@ -307,5 +316,5 @@ export async function deleteWritingPost(input: { slug: string; expectedSha: stri
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ message: `content(posts): delete ${existing.slug}`, sha: existing.sha, branch: config.branch }),
     });
-    return { slug: existing.slug };
+    return { slug: existing.slug, wasPublished: existing.frontmatter.published };
 }

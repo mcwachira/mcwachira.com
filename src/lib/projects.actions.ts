@@ -4,6 +4,7 @@ import { revalidatePath, updateTag } from "next/cache";
 import { getAdminClient } from "@/integrations/supabase/admin";
 import type { Database, Json } from "@/integrations/supabase/types";
 import { caseStudyDataSchema, engineeringDataSchema, getProjectVerification } from "./project-data";
+import { notifyIndexNow, type IndexNowResult } from "@/lib/seo/indexnow";
 
 const PROJECT_MEDIA_BUCKET = "project-media";
 const PROJECT_MEDIA_MAX_BYTES = 5 * 1024 * 1024;
@@ -84,6 +85,19 @@ export type ProjectInput = {
     sort_order: number;
     data: Json;
 };
+
+function stableJson(value: unknown): string {
+    if (Array.isArray(value)) return `[${value.map(stableJson).join(",")}]`;
+    if (value && typeof value === "object") {
+        return `{${Object.entries(value).sort(([a], [b]) => a.localeCompare(b)).map(([key, item]) => `${JSON.stringify(key)}:${stableJson(item)}`).join(",")}}`;
+    }
+    return JSON.stringify(value) ?? "undefined";
+}
+
+function projectChanged(previous: Record<string, unknown>, next: ProjectInsert): boolean {
+    const fields = ["slug", "title", "kind", "state", "featured", "featured_order", "current_build", "sort_order", "data"] as const;
+    return fields.some((field) => stableJson(previous[field]) !== stableJson(next[field]));
+}
 
 function revalidateProject(slugs: string[]) {
     const paths = ["/admin", "/admin/projects", "/", "/work", "/sitemap.xml", ...slugs.flatMap((slug) => [`/admin/projects/${slug}`, `/work/${slug}`])];
@@ -186,6 +200,14 @@ export async function saveProject(input: {
     const supabase = await getAdminClient();
 
     if (input.slug) {
+        const { data: previous, error: previousError } = await supabase
+            .from("projects")
+            .select("slug,title,kind,state,featured,featured_order,current_build,sort_order,data")
+            .eq("slug", input.slug)
+            .maybeSingle();
+        if (previousError) throw new Error("Could not verify the existing project before saving.");
+        if (!previous) throw new Error("Project was not found or could not be updated.");
+        const changed = projectChanged(previous as Record<string, unknown>, project);
         const updatePayload: ProjectUpdate = project;
 
         const { data, error } = await supabase
@@ -200,7 +222,14 @@ export async function saveProject(input: {
         }
 
         const cacheInvalidated = revalidateProject([input.slug, data.slug]);
-        return { slug: data.slug, cacheInvalidated };
+        const urls = [
+            ...(previous.state === "published" && (fields.state !== "published" || data.slug !== previous.slug) ? [`/work/${previous.slug}`] : []),
+            ...(fields.state === "published" ? [`/work/${data.slug}`] : []),
+        ];
+        const indexNow: IndexNowResult = urls.length && changed
+            ? cacheInvalidated ? await notifyIndexNow(urls) : { submitted: false, reason: "cache-not-invalidated" }
+            : { submitted: false, reason: "disabled" };
+        return { slug: data.slug, cacheInvalidated, indexNow };
     }
 
     const insertPayload: ProjectInsert = project;
@@ -216,7 +245,10 @@ export async function saveProject(input: {
     }
 
     const cacheInvalidated = revalidateProject([data.slug]);
-    return { slug: data.slug, cacheInvalidated };
+    const indexNow: IndexNowResult = fields.state === "published"
+        ? cacheInvalidated ? await notifyIndexNow([`/work/${data.slug}`]) : { submitted: false, reason: "cache-not-invalidated" }
+        : { submitted: false, reason: "disabled" };
+    return { slug: data.slug, cacheInvalidated, indexNow };
 }
 
 export async function deleteProject(slug: string) {
@@ -225,6 +257,14 @@ export async function deleteProject(slug: string) {
     }
 
     const supabase = await getAdminClient();
+
+    const { data: existing, error: lookupError } = await supabase
+        .from("projects")
+        .select("state")
+        .eq("slug", slug)
+        .maybeSingle();
+    if (lookupError) throw new Error("Could not verify project status before deleting it.");
+    if (!existing) throw new Error("Project was not found or could not be deleted.");
 
     const { data, error } = await supabase
         .from("projects")
@@ -242,5 +282,8 @@ export async function deleteProject(slug: string) {
     }
 
     const cacheInvalidated = revalidateProject([slug]);
-    return { ok: true as const, cacheInvalidated };
+    const indexNow: IndexNowResult = existing.state === "published"
+        ? cacheInvalidated ? await notifyIndexNow([`/work/${slug}`]) : { submitted: false, reason: "cache-not-invalidated" }
+        : { submitted: false, reason: "disabled" };
+    return { ok: true as const, cacheInvalidated, indexNow };
 }

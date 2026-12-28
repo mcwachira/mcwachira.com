@@ -73,10 +73,14 @@ export default function PostEditor({ initialPost, publicUrl }: Props) {
                 const description = result.commitSha
                     ? `GitHub commit ${result.commitSha.slice(0, 7)} was accepted.${result.cacheInvalidated ? " Public cache invalidation was requested; availability has not been verified." : " Public cache invalidation failed; the GitHub commit is saved."}`
                     : `GitHub saved revision ${result.sha.slice(0, 7)}.${result.cacheInvalidated ? " Public cache invalidation was requested; availability has not been verified." : " Public cache invalidation failed; the GitHub write is saved."}`;
+                const indexNowWarning = result.indexNow.reason === "upstream-failure" || result.indexNow.reason === "invalid-key";
+                const indexNowNote = result.indexNow.submitted
+                    ? result.indexNow.validationPending ? " IndexNow received the URL request; key validation is pending." : " IndexNow accepted the URL update; this does not confirm search indexing."
+                    : indexNowWarning ? " The GitHub write succeeded, but IndexNow did not accept the URL update." : "";
                 finishAdminAction(feedbackId, {
                     title: result.cacheInvalidated ? title : "Saved to GitHub; cache refresh failed",
-                    description,
-                    type: result.cacheInvalidated ? "success" : "warning",
+                    description: `${description}${indexNowNote}`,
+                    type: result.cacheInvalidated && !indexNowWarning ? "success" : "warning",
                 });
                 setMessage(result.cacheInvalidated
                     ? `Saved to GitHub at revision ${result.sha.slice(0, 7)}.`
@@ -101,10 +105,11 @@ export default function PostEditor({ initialPost, publicUrl }: Props) {
         startTransition(async () => {
             try {
                 const result = await deletePost({ id: form.id!, expectedSha: form.expectedSha! });
+                const indexNowWarning = result.indexNow.reason === "upstream-failure" || result.indexNow.reason === "invalid-key";
                 finishAdminAction(feedbackId, {
                     title: result.cacheInvalidated ? "Article deleted from GitHub" : "Article deleted; cache refresh failed",
-                    description: result.cacheInvalidated ? "The GitHub deletion was accepted." : "GitHub accepted the deletion, but public cache invalidation failed.",
-                    type: result.cacheInvalidated ? "success" : "warning",
+                    description: `${result.cacheInvalidated ? "The GitHub deletion was accepted." : "GitHub accepted the deletion, but public cache invalidation failed."}${result.indexNow.submitted ? result.indexNow.validationPending ? " IndexNow received the URL request; key validation is pending." : " IndexNow accepted the URL update; this does not confirm search indexing." : indexNowWarning ? " IndexNow did not accept the URL update." : ""}`,
+                    type: result.cacheInvalidated && !indexNowWarning ? "success" : "warning",
                 });
                 router.push("/admin/posts");
                 router.refresh();

@@ -67,7 +67,7 @@ test('GitHub article update uses current SHA, configured branch, and meaningful 
       published: true, coverImage: '', category: 'Engineering', readTime: '', seoTitle: '',
       seoDescription: '', body: 'Updated body', format: 'markdown',
     });
-    assert.deepEqual(result, { slug: 'updated-title', previousSlug: 'draft-title', sha: 'sha-next', commitSha: 'commit-next', commitUrl: 'https://github.example/commit/commit-next' });
+    assert.deepEqual(result, { slug: 'updated-title', previousSlug: 'draft-title', wasPublished: false, sha: 'sha-next', changed: true, commitSha: 'commit-next', commitUrl: 'https://github.example/commit/commit-next' });
     assert.equal(put.payload.sha, 'sha-current');
     assert.equal(put.payload.branch, 'content');
     assert.equal(put.payload.message, 'content(posts): update updated-title');
@@ -75,6 +75,70 @@ test('GitHub article update uses current SHA, configured branch, and meaningful 
     assert.match(markdown, /published: true/);
     assert.match(markdown, /slug: updated-title/);
     assert.match(markdown, /layout: legacy-layout/);
+  } finally { globalThis.fetch = oldFetch; restore(); }
+});
+
+test('an existing article can be saved repeatedly using each returned file SHA', async () => {
+  configure();
+  const oldFetch = globalThis.fetch;
+  let sha = 'sha-initial';
+  let markdown = draft;
+  let writes = 0;
+  const writePayloads = [];
+  globalThis.fetch = async (url, init = {}) => {
+    const value = String(url);
+    if (value.includes('/contents/posts?')) return response(200, [{ name: 'draft-title.md', path: 'posts/draft-title.md', sha, type: 'file' }]);
+    if (value.includes('/contents/posts/draft-title.md?')) return response(200, content('posts/draft-title.md', sha, markdown));
+    if (init.method === 'PUT') {
+      const payload = JSON.parse(init.body);
+      writePayloads.push(payload);
+      assert.equal(payload.sha, sha, 'each update must use the current GitHub file SHA');
+      assert.equal(payload.branch, 'content');
+      writes += 1;
+      sha = `sha-save-${writes}`;
+      markdown = Buffer.from(payload.content, 'base64').toString('utf8');
+      return response(200, { content: { sha }, commit: { sha: `commit-${writes}` } });
+    }
+    return response(404, {});
+  };
+  try {
+    const api = loader({ '@/integrations/supabase/admin': { getAdminClient: async () => ({}) } })('src/lib/writing/admin.ts');
+    let result = await api.saveWritingPost({
+      id: 'draft-title', expectedSha: 'sha-initial', title: 'First edit', slug: 'draft-title',
+      description: 'Description', date: '2026-12-03', updatedAt: '', tags: ['one'], published: false,
+      coverImage: '', category: '', readTime: '', seoTitle: '', seoDescription: '', body: 'First edit body.', format: 'markdown',
+    });
+    assert.equal(result.sha, 'sha-save-1');
+    assert.equal(result.commitSha, 'commit-1');
+    result = await api.saveWritingPost({
+      id: 'draft-title', expectedSha: result.sha, title: 'Second edit', slug: 'draft-title',
+      description: 'Updated description', date: '2026-12-03', updatedAt: '', tags: ['two'], published: true,
+      coverImage: '', category: 'Engineering', readTime: '', seoTitle: '', seoDescription: '', body: 'Second edit body.', format: 'markdown',
+    });
+    assert.equal(result.sha, 'sha-save-2');
+    assert.equal(result.commitSha, 'commit-2');
+    assert.equal(writes, 2, 'two edits update one existing GitHub file');
+    result = await api.saveWritingPost({
+      id: 'draft-title', expectedSha: result.sha, title: 'Second edit', slug: 'draft-title',
+      description: 'Updated description', date: '2026-12-03', updatedAt: '', tags: ['two'], published: true,
+      coverImage: '', category: 'Engineering', readTime: '', seoTitle: '', seoDescription: '', body: 'Second edit body.', format: 'markdown',
+    });
+    assert.equal(result.changed, false, 'an unchanged save skips the GitHub write');
+    assert.equal(writes, 2);
+    assert.match(markdown, /published: true/);
+    assert.match(markdown, /Second edit body\./);
+    assert.equal(writePayloads[0].message, 'content(posts): update draft-title');
+    assert.equal(writePayloads[1].message, 'content(posts): update draft-title');
+  } finally { globalThis.fetch = oldFetch; restore(); }
+});
+
+test('GitHub 422 write validation is not mislabeled as a SHA conflict', async () => {
+  configure();
+  const oldFetch = globalThis.fetch;
+  globalThis.fetch = async () => response(422, { message: 'Repository rule violation.' });
+  try {
+    const api = loader({ '@/integrations/supabase/admin': { getAdminClient: async () => ({}) } })('src/lib/writing/admin.ts');
+    await assert.rejects(api.listWritingPosts(), (error) => error.code === 'UPSTREAM' && /repository rules/.test(error.message));
   } finally { globalThis.fetch = oldFetch; restore(); }
 });
 
@@ -139,7 +203,7 @@ test('delete checks the current SHA and commits through the configured branch', 
   } finally { globalThis.fetch = oldFetch; restore(); }
 });
 
-test('server action invalidates the GitHub writing source and both changed slug routes', async () => {
+test('server actions invalidate the Writing index, sitemap and affected article routes after writes and deletes', async () => {
   const tags = [];
   const paths = [];
   const api = loader({
@@ -149,22 +213,31 @@ test('server action invalidates the GitHub writing source and both changed slug 
     },
     'next/cache': { updateTag: tag => tags.push(tag), revalidatePath: path => paths.push(path) },
   })('src/app/admin/posts/actions.ts');
-  assert.deepEqual(await api.savePost({}), { id: 'new-slug', previousId: 'old-slug', sha: 'new-sha', cacheInvalidated: true });
+  assert.deepEqual(await api.savePost({}), { id: 'new-slug', previousId: 'old-slug', sha: 'new-sha', cacheInvalidated: true, indexNow: { submitted: false, reason: 'disabled' } });
   assert.deepEqual(tags, ['writing-articles']);
   assert.ok(paths.includes('/writing/old-slug'));
   assert.ok(paths.includes('/writing/new-slug'));
   assert.ok(paths.includes('/writing'));
+  assert.ok(paths.includes('/sitemap.xml'));
+  paths.length = 0;
+  assert.deepEqual(await api.deletePost({ id: 'old-slug', expectedSha: 'old-sha' }), { ok: true, cacheInvalidated: true, indexNow: { submitted: false, reason: 'disabled' } });
+  assert.ok(paths.includes('/sitemap.xml'));
+  assert.ok(paths.includes('/writing/old-slug'));
 });
 
 test('GitHub success remains distinct when public cache invalidation fails', async () => {
+  let indexNowCalls = 0;
   const api = loader({
-    '@/lib/writing/admin': { saveWritingPost: async () => ({ slug: 'posted', sha: 'file-sha', commitSha: 'commit-sha' }) },
+    '@/lib/writing/admin': { saveWritingPost: async () => ({ slug: 'posted', previousSlug: 'posted', wasPublished: true, sha: 'file-sha', changed: true, commitSha: 'commit-sha' }) },
+    '@/lib/seo/indexnow': { notifyIndexNow: async () => { indexNowCalls += 1; return { submitted: true }; } },
     'next/cache': { updateTag() { throw new Error('cache unavailable'); }, revalidatePath() {} },
   })('src/app/admin/posts/actions.ts');
-  const result = await api.savePost({});
+  const result = await api.savePost({ published: false });
   assert.equal(result.id, 'posted');
   assert.equal(result.commitSha, 'commit-sha');
   assert.equal(result.cacheInvalidated, false);
+  assert.equal(result.indexNow.reason, 'cache-not-invalidated');
+  assert.equal(indexNowCalls, 0);
 });
 
 test('write configuration errors explain missing server-only GitHub token permissions', async () => {

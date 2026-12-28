@@ -300,8 +300,10 @@ export default function ProjectEditor({
                 });
 
                 const title = isNew ? "Project created" : stateChanged ? form.state === "published" ? "Project published" : form.state === "archived" ? "Project archived" : "Project unpublished" : "Project updated";
-                const description = result.cacheInvalidated ? "Supabase confirmed the project change and public cache refresh was requested." : "Supabase confirmed the project change, but public cache refresh failed.";
-                finishAdminAction(feedbackId, { title: result.cacheInvalidated ? title : `${title}; cache refresh failed`, description, type: result.cacheInvalidated ? "success" : "warning" });
+                const indexNowWarning = result.indexNow.reason === "upstream-failure" || result.indexNow.reason === "invalid-key";
+                const indexNowNote = result.indexNow.submitted ? result.indexNow.validationPending ? " IndexNow received the URL request; key validation is pending." : " IndexNow accepted the URL update; this does not confirm search indexing." : indexNowWarning ? " IndexNow did not accept the URL update." : "";
+                const description = `${result.cacheInvalidated ? "Supabase confirmed the project change and public cache refresh was requested." : "Supabase confirmed the project change, but public cache refresh failed."}${indexNowNote}`;
+                finishAdminAction(feedbackId, { title: result.cacheInvalidated ? title : `${title}; cache refresh failed`, description, type: result.cacheInvalidated && !indexNowWarning ? "success" : "warning" });
                 setMessage(result.cacheInvalidated ? "Saved successfully." : "Saved successfully, but the public cache could not be refreshed. Refresh the public page after checking the project record.");
 
                 if (isNew || result.slug !== slug) {
@@ -334,7 +336,9 @@ export default function ProjectEditor({
         startTransition(async () => {
             try {
                 const result = await deleteProject(slug);
-                finishAdminAction(feedbackId, { title: result.cacheInvalidated ? "Project deleted" : "Project deleted; cache refresh failed", description: result.cacheInvalidated ? "Supabase confirmed the deletion." : "Supabase confirmed deletion, but public cache refresh failed.", type: result.cacheInvalidated ? "success" : "warning" });
+                const indexNowWarning = result.indexNow.reason === "upstream-failure" || result.indexNow.reason === "invalid-key";
+                const indexNowNote = result.indexNow.submitted ? result.indexNow.validationPending ? " IndexNow received the URL request; key validation is pending." : " IndexNow accepted the URL update; this does not confirm search indexing." : indexNowWarning ? " IndexNow did not accept the URL update." : "";
+                finishAdminAction(feedbackId, { title: result.cacheInvalidated ? "Project deleted" : "Project deleted; cache refresh failed", description: `${result.cacheInvalidated ? "Supabase confirmed the deletion." : "Supabase confirmed deletion, but public cache refresh failed."}${indexNowNote}`, type: result.cacheInvalidated && !indexNowWarning ? "success" : "warning" });
                 router.push("/admin/projects");
                 router.refresh();
             } catch (error) {

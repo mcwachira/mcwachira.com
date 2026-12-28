@@ -19,6 +19,7 @@ const initialProject = () => ({
 function fixture({ rows = [initialProject()], writeError = null } = {}) {
   const records = new Map(rows.map(row => [row.slug, structuredClone(row)]));
   const mutations = [];
+  const indexNow = [];
   const invalidations = { tags: [], paths: [] };
   function mutation(kind, payload, slug) {
     return { select: () => ({ single: async () => {
@@ -61,6 +62,7 @@ function fixture({ rows = [initialProject()], writeError = null } = {}) {
   const guard = { getAdminClient: async () => client };
   const actions = loader({
     '@/integrations/supabase/admin': guard,
+    '@/lib/seo/indexnow': { notifyIndexNow: async urls => { indexNow.push(urls); return { submitted: true }; } },
     'next/cache': {
       updateTag: tag => invalidations.tags.push(tag),
       revalidatePath: path => invalidations.paths.push(path),
@@ -105,7 +107,7 @@ function fixture({ rows = [initialProject()], writeError = null } = {}) {
       settled,
     };
   }
-  return { records, mutations, invalidations, pageFor, editor, actions };
+  return { records, mutations, invalidations, indexNow, pageFor, editor, actions };
 }
 
 function assertContentPreserved(before, after) {
@@ -191,6 +193,31 @@ test('a renamed project can be deleted using its current slug', async () => {
   ]);
   assert.equal(f.records.size, 0);
   await assert.rejects(f.pageFor('renamed-project'), /TEST_NOT_FOUND/);
+});
+
+test('IndexNow submits changed published projects and skips unchanged saves', async () => {
+  const published = { ...initialProject(), state: 'published' };
+  const f = fixture({ rows: [published] });
+  const project = { ...published, verification: 'verified', title: 'Updated project' };
+  const changed = await f.actions.saveProject({ slug: published.slug, project });
+  assert.equal(changed.indexNow.submitted, true);
+  assert.deepEqual(f.indexNow, [['/work/original-project']]);
+
+  const saved = f.records.get('original-project');
+  const unchanged = await f.actions.saveProject({
+    slug: saved.slug,
+    project: { ...saved, verification: 'verified' },
+  });
+  assert.equal(unchanged.indexNow.reason, 'disabled');
+  assert.equal(f.indexNow.length, 1);
+});
+
+test('IndexNow reports a previously published project URL after deletion', async () => {
+  const published = { ...initialProject(), state: 'published' };
+  const f = fixture({ rows: [published] });
+  const result = await f.actions.deleteProject(published.slug);
+  assert.equal(result.indexNow.submitted, true);
+  assert.deepEqual(f.indexNow, [['/work/original-project']]);
 });
 
 test('an unsuccessful update keeps the old record and reports the failure without navigating', async () => {
