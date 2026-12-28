@@ -35,8 +35,10 @@ function Navigation({ pathname }: { pathname: string }) {
         if (!open) return;
 
         const previousOverflow = document.body.style.overflow;
+        const previousRootOverflow = document.documentElement.style.overflow;
 
         document.body.style.overflow = "hidden";
+        document.documentElement.style.overflow = "hidden";
 
         const getFocusableElements = () => {
             return Array.from(
@@ -88,6 +90,7 @@ function Navigation({ pathname }: { pathname: string }) {
 
         return () => {
             document.body.style.overflow = previousOverflow;
+            document.documentElement.style.overflow = previousRootOverflow;
             cancelAnimationFrame(focusFrame);
             desktop.removeEventListener("change", handleBreakpoint);
             document.removeEventListener("keydown", handleKeyDown);

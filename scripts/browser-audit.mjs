@@ -213,7 +213,15 @@ try {
     const robots=await fetch(base+'/robots.txt').then(r=>r.text());
     check('robots references sitemap and blocks admin',robots.includes('Disallow: /admin')&&robots.includes('Sitemap: https://www.mcwachira.com/sitemap.xml'));
     const sitemap=await fetch(base+'/sitemap.xml').then(r=>r.text());
-    check('Sitemap contains public project routes only',!sitemap.includes('/admin')&&!sitemap.includes('/auth')&&projectPaths.every(p=>sitemap.includes(p)));
+    const indexableProjectPaths=[];
+    for(const path of projectPaths) {
+      const response=await fetch(base+path);
+      const html=await response.text();
+      const robotsDirective=html.match(/<meta\s+name="robots"\s+content="([^"]+)"/i)?.[1]||'';
+      if(response.status===200&&!/noindex/i.test(robotsDirective)) indexableProjectPaths.push(path);
+    }
+    const missingProjectPaths=indexableProjectPaths.filter(path=>!sitemap.includes(path));
+    check('Sitemap contains public indexable project routes only',!sitemap.includes('/admin')&&!sitemap.includes('/auth')&&missingProjectPaths.length===0,{indexableProjectPaths,missingProjectPaths});
     const imageResponse=await fetch(base+'/opengraph-image');
     check('Social image is a PNG',imageResponse.status===200&&imageResponse.headers.get('content-type')?.includes('image/png'));
     if(imageResponse.ok) await writeFile('.audit/screenshots/social-image.png',Buffer.from(await imageResponse.arrayBuffer()));
